@@ -134,7 +134,7 @@ const EPISODES_PER_PAGE = 100;
 const backfill = async ({ onProgress = () => {}, maxPages = Infinity, source } = {}) => {
   const feed = source ? SOURCES[source] : await pickSource();
 
-  if (!feed) throw new AppError('No Jikan catalog endpoint is responding right now', 503);
+  if (!feed) throw new AppError('No Jikan catalog endpoint is responding right now', 502);
 
   const job = await state(feed.job);
 

@@ -231,7 +231,7 @@ const request = async (path, params = {}, ttl = CACHE_TTL, { retries = MAX_RETRI
     if (status === 429) throw new AppError("Jikan rate limit reached, try again shortly", 429);
 
     syslog.fail('Jikan', `${path}: ${err.message}`);
-    throw new AppError("Jikan is unavailable right now", 503);
+    throw new AppError("Jikan is unavailable right now", 502);
   }
 };
 

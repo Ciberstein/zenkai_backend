@@ -56,7 +56,7 @@ const enqueue = (fn) => {
 
 const request = async (path, params = {}, attempt = 0, fields = FIELDS) => {
   if (!configured()) {
-    throw new AppError("MAL_CLIENT_ID is not set", 503);
+    throw new AppError("MAL_CLIENT_ID is not set", 501);
   }
 
   try {
@@ -81,7 +81,7 @@ const request = async (path, params = {}, attempt = 0, fields = FIELDS) => {
     }
 
     syslog.fail('MAL', `${path}: ${err.message}`);
-    throw new AppError("MyAnimeList API is unavailable right now", 503);
+    throw new AppError("MyAnimeList API is unavailable right now", 502);
   }
 };
 

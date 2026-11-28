@@ -240,7 +240,7 @@ exports.uploadSubtitle = catchAsync(async (req, res) => {
   const absent = storage.missing(cfg);
 
   if (absent.length) {
-    throw new AppError(`Storage is not configured: missing ${absent.join(", ")}`, 503);
+    throw new AppError(`Storage is not configured: missing ${absent.join(", ")}`, 501);
   }
 
   const { language, label, filename } = req.query;
@@ -418,7 +418,7 @@ exports.createUpload = catchAsync(async (req, res) => {
   const missing = storage.missing(cfg, { upload: true, publish: false });
 
   if (missing.length) {
-    throw new AppError(`Uploads are not configured: missing ${missing.join(", ")}`, 503);
+    throw new AppError(`Uploads are not configured: missing ${missing.join(", ")}`, 501);
   }
 
   const { filename, size, extras = [], options = {} } = req.body;
@@ -477,7 +477,7 @@ exports.createAudioUpload = catchAsync(async (req, res) => {
   const absent = storage.missing(cfg, { upload: true, publish: false });
 
   if (absent.length) {
-    throw new AppError(`Uploads are not configured: missing ${absent.join(", ")}`, 503);
+    throw new AppError(`Uploads are not configured: missing ${absent.join(", ")}`, 501);
   }
 
   const { filename, size, language, offset = 0, track = null } = req.body;
@@ -517,7 +517,7 @@ const masterOf = async (episode) => {
   const cfg = storage.config();
   const absent = storage.missing(cfg);
 
-  if (absent.length) throw new AppError(`Storage is not configured: missing ${absent.join(", ")}`, 503);
+  if (absent.length) throw new AppError(`Storage is not configured: missing ${absent.join(", ")}`, 501);
 
   const anime = await Anime.Anime.findByPk(episode.animeId, { attributes: ["malId"] });
   const prefix = `anime/${anime.malId}/${episode.number}/`;
