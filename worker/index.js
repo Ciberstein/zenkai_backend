@@ -138,6 +138,10 @@ const handle = async (ctx, upload) => {
 
     log(`✓ episodio ${upload.episodeId} publicado: ${result.url}`);
   } catch (err) {
+    // El servicio se esta apagando (un despliegue, por ejemplo) y se llevo ffmpeg por delante: no es un
+    // fallo del episodio. `shutdown` ya lo devuelve a la cola para que el siguiente arranque lo retome.
+    if (stopping) return;
+
     log(`✗ subida ${upload.id}: ${err.message}`);
     // Los originales se quedan en el bucket: "Reintentar" no obliga a subirlos otra vez.
     await upload.update({ status: "error", message: String(err.message).slice(0, 500), finishedAt: new Date() }).catch(() => {});

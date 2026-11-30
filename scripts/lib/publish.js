@@ -113,7 +113,15 @@ const ffmpeg = (args, { capture = false } = {}) => new Promise((resolve, reject)
     : err));
 
   // Con `-i` sin salida ffmpeg termina con codigo 1 aunque haya leido bien el archivo.
-  child.on("close", (code) => (code === 0 || capture ? resolve(stderr) : reject(new Error(`ffmpeg termino con codigo ${code}`))));
+  // `code` es null cuando el sistema mata el proceso (SIGKILL casi siempre es falta de memoria; SIGTERM,
+  // un reinicio del servicio): se dice, en vez de un "codigo null" que no explica nada.
+  child.on("close", (code, signal) => {
+    if (code === 0 || capture) return resolve(stderr);
+
+    reject(new Error(code === null
+      ? `ffmpeg fue detenido por el sistema (${signal ?? "señal desconocida"})${signal === "SIGKILL" ? ": probablemente sin memoria" : ""}`
+      : `ffmpeg termino con codigo ${code}`));
+  });
 });
 
 const STREAM = /Stream #0:(\d+)(?:\[0x[0-9a-fA-F]+\])?(?:\((\w+)\))?[^:\n]*: (Video|Audio|Subtitle): (\w+)([^\n]*)/g;
