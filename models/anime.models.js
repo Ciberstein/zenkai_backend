@@ -308,6 +308,13 @@ const Episode = db.define(
       allowNull: true,
       field: "aired",
     },
+    // Titulo o fecha corregidos a mano: las sincronizaciones con Jikan/Kitsu no los pisan.
+    edited: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "edited",
+    },
     visible: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

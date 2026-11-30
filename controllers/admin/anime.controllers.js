@@ -96,7 +96,7 @@ exports.syncEpisodes = catchAsync(async (req, res) => {
   }
 
   await Anime.Episode.bulkCreate(
-    episodesFromJikan(anime.id, collected),
+    await services.catalog.withoutEdited(anime.id, episodesFromJikan(anime.id, collected)),
     { updateOnDuplicate: ["title", "filler", "recap", "aired"] }
   );
 
@@ -172,17 +172,27 @@ exports.episodes = catchAsync(async (req, res) => {
 });
 
 exports.episode = catchAsync(async (req, res) => {
-  const FIELDS = ["title", "thumbnail", "duration", "filler", "recap", "visible"];
+  const FIELDS = ["title", "aired", "thumbnail", "duration", "filler", "recap", "visible"];
 
   const payload = Object.fromEntries(
     Object.entries(req.body).filter(([key]) => FIELDS.includes(key))
   );
 
+  if ("title" in payload) payload.title = String(payload.title ?? "").trim() || null;
+
+  if ("aired" in payload) {
+    payload.aired = payload.aired ? new Date(payload.aired) : null;
+    if (payload.aired && Number.isNaN(payload.aired.getTime())) throw new AppError("Invalid air date", 400);
+  }
+
+  // Corregir titulo o fecha a mano los protege de la siguiente sincronizacion.
+  if ("title" in payload || "aired" in payload) payload.edited = true;
+
   await req.episode.update(payload);
 
   services.logger.fromRequest(req, {
     action: LOG_ACTIONS.EPISODE_UPDATE,
-    meta: { episodeId: req.episode.id, fields: Object.keys(payload) },
+    meta: { episodeId: req.episode.id, fields: Object.keys(payload).filter((key) => key !== "edited") },
   });
 
   return res.status(200).send(req.episode);

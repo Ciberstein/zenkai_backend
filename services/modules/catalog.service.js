@@ -308,6 +308,8 @@ const syncEpisodes = async (anime, { resume = false } = {}) => {
     fromKitsu = true;
   }
 
+  rows = await withoutEdited(anime.id, rows);
+
   if (rows.length) {
     await Anime.Episode.bulkCreate(rows, {
       // Kitsu no sabe de relleno ni recap: no se pisan los que ya dio Jikan.
@@ -422,8 +424,19 @@ const refresh = async () => {
   return processed;
 };
 
+// Quita de la tanda los episodios que se corrigieron a mano, para que sincronizar no devuelva
+// el titulo o la fecha de Jikan/Kitsu.
+const withoutEdited = async (animeId, rows) => {
+  if (!rows.length) return rows;
+
+  const edited = await Anime.Episode.findAll({ where: { animeId, edited: true }, attributes: ["number"], raw: true });
+  const skip = new Set(edited.map((row) => row.number));
+
+  return skip.size ? rows.filter((row) => !skip.has(row.number)) : rows;
+};
+
 module.exports = {
-  BACKFILL_JOB, SOURCES, PAGE_SIZE, state, persistPage, persistGenres,
+  withoutEdited, BACKFILL_JOB, SOURCES, PAGE_SIZE, state, persistPage, persistGenres,
   pickSource, backfill, refresh, syncEpisodes, backfillEpisodes,
   refreshAiringEpisodes, restartBackfill,
 };
