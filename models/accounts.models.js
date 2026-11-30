@@ -147,4 +147,17 @@ const Role = db.define(
   { tableName: "accounts_roles", schema: "accounts" }
 );
 
-module.exports = { Account, Session, Code, Role };
+// La cuenta de demostracion publica: su contrasena se muestra en el login, asi que aqui se guarda
+// tal cual (no protege nada: cualquiera puede verla). Una sola fila.
+const Demo = db.define(
+  "accounts_demo",
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false, field: "id" },
+    accountId: { type: DataTypes.INTEGER, allowNull: false, unique: true, field: "accountId" },
+    password: { type: DataTypes.STRING, allowNull: false, field: "password" },
+    rotatedAt: { type: DataTypes.DATE, allowNull: false, field: "rotatedAt" },
+  },
+  { tableName: "accounts_demo", schema: "accounts" }
+);
+
+module.exports = { Account, Session, Code, Role, Demo };

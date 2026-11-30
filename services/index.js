@@ -9,6 +9,7 @@ const services = {
   cloudinary: require("./modules/cloudinary.service"),
   verification: require("./modules/verification.service"),
   logger: require("./modules/logger.service"),
+  demo: require("./modules/demo.service"),
 };
 
 module.exports = services;

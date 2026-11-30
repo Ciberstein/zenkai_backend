@@ -10,6 +10,7 @@ const syslog = require("./utils/syslog.util");
 // SEEDERS
 const { role_seeder } = require("./seeders/role.seeders");
 const { genre_seeder } = require("./seeders/anime.seeders");
+const { demo_seeder } = require("./seeders/demo.seeders");
 const {
   app_config_categories_seeder,
   app_config_seeder,
@@ -42,6 +43,7 @@ const boot = async () => {
     row('APP',   'Languages',         await app_languages_seeder()),
     row('ROLES', 'Roles',             await role_seeder()),
     row('ANIME', 'Genres',            await genre_seeder()),
+    row('DEMO',  'Demo account',      await demo_seeder()),
   ];
 
   syslog.table(seederRows);

@@ -3,6 +3,7 @@ const catchAsync = require("../../utils/catchAsync");
 const { compare } = require("../../utils/hash.util");
 const { isPassword } = require("../../utils/validators");
 const Accounts = require("../../models/accounts.models");
+const demo = require("../../services/modules/demo.service");
 
 exports.password = catchAsync(async (req, _, next) => {
   const { current, password } = req.body;
@@ -21,6 +22,11 @@ exports.password = catchAsync(async (req, _, next) => {
 
   if (!(await compare(current, account.password))) {
     return next(new AppError(`Current password is incorrect`, 401));
+  }
+
+  // La contrasena de la cuenta demo la rota el servidor y se muestra en el login: no se cambia.
+  if (await demo.isDemo(account.id)) {
+    return next(new AppError(`The demo account password cannot be changed`, 403));
   }
 
   req.account = account;

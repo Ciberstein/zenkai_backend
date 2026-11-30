@@ -3,6 +3,8 @@ const { Op } = require("sequelize");
 const Anime = require("../models/anime.models");
 const redis = require("../services/modules/redis.service");
 const catalog = require("./handlers/catalog.handler");
+const demo = require("./handlers/demo.handler");
+const demoService = require("../services/modules/demo.service");
 const syslog = require("../utils/syslog.util");
 
 // ─── Trabajos ─────────────────────────────────────────────────────────────────
@@ -60,6 +62,18 @@ const JOBS = [
     handler: catalog.episodes,
     when: catalog.episodesPending,
     ttl: 7200,
+  },
+  // Corre cada hora y solo actua cuando toca: asi el intervalo es cualquier numero de horas y,
+  // tras un apagon, se pone al dia en la siguiente hora en vez de esperar al proximo ciclo.
+  {
+    name: 'demo:reset',
+    label: 'Cuenta demo',
+    description: 'Cambia la contraseña de la cuenta de demostración que se muestra en el login y la deja como nueva: sin biblioteca, historial ni preferencias.',
+    schedule: `Cada ${demoService.HOURS} h`,
+    expression: '0 * * * *',
+    handler: demo.reset,
+    when: demoService.due,
+    ttl: 600,
   },
 ];
 
