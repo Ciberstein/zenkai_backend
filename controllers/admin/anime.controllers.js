@@ -8,6 +8,7 @@ const { fromMal, genresFromMal, episodesFromJikan } = require("../../utils/anime
 const crypto = require("crypto");
 const { Op, literal } = require("sequelize");
 const storage = require("../../services/modules/storage.service");
+const pLimit = require("p-limit");
 const { toVtt } = require("../../utils/subtitle.util");
 const hls = require("../../utils/hls.util");
 const segments = require("../../services/modules/segments.service");
@@ -297,6 +298,25 @@ exports.uploadSubtitle = catchAsync(async (req, res) => {
 
 // Edita una pista de subtitulos ya guardada: el nombre con el que se muestra, su idioma (con el que se
 // elige segun el perfil del usuario) y si es la predeterminada. No toca el archivo .vtt.
+// Las pistas de otros episodios del mismo anime que equivalen a `subtitle` (mismo idioma y mismo nombre,
+// los de `like`, que son los de antes de editarla). Sin la propia.
+const siblingSubtitles = async (subtitle, like = subtitle) => {
+  const episode = await Anime.Episode.findByPk(subtitle.episodeId, { attributes: ["animeId"] });
+  if (!episode) return [];
+
+  const others = await Anime.Episode.findAll({
+    where: { animeId: episode.animeId, id: { [Op.ne]: subtitle.episodeId } },
+    attributes: ["id"],
+    raw: true,
+  });
+
+  if (!others.length) return [];
+
+  return Anime.Subtitle.findAll({
+    where: { episodeId: others.map((row) => row.id), language: like.language, label: like.label },
+  });
+};
+
 exports.updateSubtitle = catchAsync(async (req, res) => {
   const subtitle = await Anime.Subtitle.findByPk(req.params.id);
 
@@ -336,34 +356,71 @@ exports.updateSubtitle = catchAsync(async (req, res) => {
 
   if (!Object.keys(changes).length) throw new AppError("Nothing to update", 406);
 
+  const before = { language: subtitle.language, label: subtitle.label };
+
   await subtitle.update(changes);
+
+  // "En todos los episodios": mismo cambio de nombre / idioma en las pistas equivalentes (mismo idioma
+  // y nombre de antes) del resto del anime. La predeterminada no se toca: es cosa de cada episodio.
+  let applied = 0;
+  let skipped = 0;
+
+  if (req.body?.applyToAll === true && (changes.label !== undefined || changes.language !== undefined)) {
+    const matches = await siblingSubtitles(subtitle, before);
+
+    for (const other of matches) {
+      const clash = changes.language !== undefined && changes.language !== other.language
+        && await Anime.Subtitle.count({ where: { episodeId: other.episodeId, language: changes.language } });
+
+      if (clash) { skipped += 1; continue; }
+
+      await other.update({ ...(changes.label !== undefined ? { label: changes.label } : {}), ...(changes.language !== undefined ? { language: changes.language } : {}) });
+      applied += 1;
+    }
+  }
 
   services.logger.fromRequest(req, {
     action: LOG_ACTIONS.SUBTITLE_UPDATE,
-    meta: { episodeId: subtitle.episodeId, subtitleId: subtitle.id, fields: Object.keys(changes) },
+    meta: { episodeId: subtitle.episodeId, subtitleId: subtitle.id, fields: Object.keys(changes), ...(req.body?.applyToAll ? { all: true, applied, skipped } : {}) },
   });
 
-  return res.status(200).send(subtitle);
+  return res.status(200).send({ ...subtitle.toJSON(), applied, skipped });
 });
 
-exports.removeSubtitle = catchAsync(async (req, res) => {
-  const subtitle = await Anime.Subtitle.findByPk(req.params.id);
+// Quita la pista y, si su .vtt esta en nuestro bucket (extraido del video o subido desde el admin),
+// tambien el archivo, para no pagar por lo que ya nadie usa. Una URL externa no se toca, ni un
+// archivo que otra pista siga usando. Si el borrado del archivo falla, la pista ya esta quitada.
+const dropSubtitle = async (subtitle) => {
+  await Anime.Subtitle.destroy({ where: { id: subtitle.id } });
 
-  await Anime.Subtitle.destroy({ where: { id: req.params.id } });
-
-  // Si el .vtt esta en nuestro bucket (extraido del video o subido desde el admin), se borra
-  // tambien de alli para no pagar por archivos que ya nadie usa. Una URL externa no se toca,
-  // ni un archivo que otra pista siga usando. Si el borrado falla, la pista ya esta quitada.
   const cfg = storage.config();
 
-  if (subtitle && cfg.base && subtitle.url.startsWith(`${cfg.base}/anime/`) && subtitle.url.endsWith(".vtt")) {
+  if (cfg.base && subtitle.url.startsWith(`${cfg.base}/anime/`) && subtitle.url.endsWith(".vtt")) {
     const key = subtitle.url.slice(cfg.base.length + 1);
     const shared = await Anime.Subtitle.count({ where: { url: subtitle.url } });
 
     if (!shared) await storage.remove(cfg.bucket, [key]).catch(() => {});
   }
+};
 
-  return res.status(200).send({ message: "Subtitle deleted" });
+// `?all=true` quita tambien las pistas equivalentes (mismo idioma y nombre) de los demas episodios del anime.
+exports.removeSubtitle = catchAsync(async (req, res) => {
+  const subtitle = await Anime.Subtitle.findByPk(req.params.id);
+
+  if (!subtitle) return res.status(200).send({ message: "Subtitle deleted", applied: 0 });
+
+  const matches = req.query.all === "true" ? await siblingSubtitles(subtitle) : [];
+
+  await dropSubtitle(subtitle);
+
+  for (const other of matches) await dropSubtitle(other);
+
+  services.logger.fromRequest(req, {
+    action: LOG_ACTIONS.SUBTITLE_UPDATE,
+    meta: { episodeId: subtitle.episodeId, subtitleId: subtitle.id, removed: true, ...(req.query.all === "true" ? { all: true, applied: matches.length } : {}) },
+  });
+
+  return res.status(200).send({ message: "Subtitle deleted", applied: matches.length });
 });
 
 // ── Subida de episodios desde el admin ───────────────────────────────────────
@@ -548,6 +605,46 @@ const masterOf = async (episode) => {
   return { cfg, prefix, master };
 };
 
+// "En todos los episodios": repite un cambio sobre el audio equivalente (el del mismo idioma, que es
+// unico en cada episodio) de los demas episodios del anime con video publicado por Zenkai. Cuatro a la
+// vez: cada uno es leer y escribir su manifiesto. `change` recibe { cfg, prefix, master, track } y
+// lanza si no se puede (p. ej. el nombre ya lo usa otra pista); eso cuenta como omitido. Los episodios
+// sin video o sin ese audio simplemente no cuentan.
+const applyToSiblings = async (episode, lang, change) => {
+  if (!lang) return { applied: 0, skipped: 0 };
+
+  const others = await Anime.Episode.findAll({
+    where: { animeId: episode.animeId, id: { [Op.ne]: episode.id } },
+    attributes: ["id", "animeId", "number"],
+  });
+
+  const limit = pLimit(4);
+  let applied = 0;
+  let skipped = 0;
+
+  await Promise.all(others.map((other) => limit(async () => {
+    let found;
+
+    try {
+      found = await masterOf(other);
+    } catch {
+      return;
+    }
+
+    const track = hls.audioTracks(found.master).find((item) => item.lang?.toLowerCase() === lang.toLowerCase());
+    if (!track) return;
+
+    try {
+      await change({ ...found, track });
+      applied += 1;
+    } catch {
+      skipped += 1;
+    }
+  })));
+
+  return { applied, skipped };
+};
+
 exports.listAudio = catchAsync(async (req, res) => {
   const { master } = await masterOf(req.episode);
 
@@ -580,12 +677,26 @@ exports.removeAudio = catchAsync(async (req, res) => {
 
   await storage.removePrefix(cfg.bucket, `${prefix}${dir}/`).catch(() => {});
 
+  // `?all=true`: tambien el audio equivalente (mismo idioma) de los demas episodios del anime.
+  const all = req.query.all === "true"
+    ? await applyToSiblings(req.episode, patched.removed.lang, async ({ cfg: c, prefix: pre, master: m, track }) => {
+      const result = hls.withoutAudio(m, track.dir);
+
+      await storage.put(c.bucket, `${pre}master.m3u8`, result.master, {
+        contentType: "application/vnd.apple.mpegurl",
+        cacheControl: "public, max-age=300",
+      });
+
+      await storage.removePrefix(c.bucket, `${pre}${track.dir}/`).catch(() => {});
+    })
+    : { applied: 0, skipped: 0 };
+
   services.logger.fromRequest(req, {
     action: LOG_ACTIONS.AUDIO_REMOVE,
-    meta: { episodeId: req.episode.id, dir, lang: patched.removed.lang },
+    meta: { episodeId: req.episode.id, dir, lang: patched.removed.lang, ...(req.query.all === "true" ? { all: true, ...all } : {}) },
   });
 
-  return res.status(200).send({ message: "Audio removed", tracks: hls.audioTracks(patched.master).length });
+  return res.status(200).send({ message: "Audio removed", tracks: hls.audioTracks(patched.master).length, ...all });
 });
 
 // Cambia el nombre con el que se muestra un audio ("Español latino" en vez de lo que salga del código
@@ -608,6 +719,9 @@ exports.renameAudio = catchAsync(async (req, res) => {
 
   const { cfg, prefix, master } = await masterOf(req.episode);
 
+  // El idioma de antes del cambio: con el se encuentra el audio equivalente en los demas episodios.
+  const originalLang = hls.audioTracks(master).find((track) => track.dir === dir)?.lang ?? null;
+
   let patched;
 
   try {
@@ -621,12 +735,21 @@ exports.renameAudio = catchAsync(async (req, res) => {
     cacheControl: "public, max-age=300",
   });
 
+  const all = req.body?.applyToAll === true
+    ? await applyToSiblings(req.episode, originalLang, async ({ cfg: c, prefix: pre, master: m, track }) => {
+      await storage.put(c.bucket, `${pre}master.m3u8`, hls.withAudioName(m, track.dir, name, lang), {
+        contentType: "application/vnd.apple.mpegurl",
+        cacheControl: "public, max-age=300",
+      });
+    })
+    : { applied: 0, skipped: 0 };
+
   services.logger.fromRequest(req, {
     action: LOG_ACTIONS.AUDIO_UPDATE,
-    meta: { episodeId: req.episode.id, dir, name: name.trim(), ...(lang ? { lang: lang.trim() } : {}) },
+    meta: { episodeId: req.episode.id, dir, name: name.trim(), ...(lang ? { lang: lang.trim() } : {}), ...(req.body?.applyToAll ? { all: true, ...all } : {}) },
   });
 
-  return res.status(200).send({ message: "Audio renamed", tracks: hls.audioTracks(patched).map((track) => ({ dir: track.dir, lang: track.lang, name: hls.customName(track), default: track.isDefault })) });
+  return res.status(200).send({ message: "Audio renamed", ...all, tracks: hls.audioTracks(patched).map((track) => ({ dir: track.dir, lang: track.lang, name: hls.customName(track), default: track.isDefault })) });
 });
 
 exports.defaultAudio = catchAsync(async (req, res) => {
