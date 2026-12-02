@@ -21,6 +21,8 @@ const COLUMNS = [
   { schema: "anime", table: "anime_anime", column: "thumbnailsSyncedAt", type: "TIMESTAMP WITH TIME ZONE" },
   { schema: "anime", table: "anime_sync_state", column: "startedAt", type: "TIMESTAMP WITH TIME ZONE" },
   { schema: "anime", table: "anime_episodes", column: "edited", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { schema: "library", table: "library_watchlist", column: "notifyOnReady", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { schema: "library", table: "library_watchlist", column: "notifiedAt", type: "TIMESTAMP WITH TIME ZONE" },
 ];
 
 const exists = async (schema, table) => {

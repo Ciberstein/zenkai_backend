@@ -19,6 +19,7 @@ const cleanPreferences = (value) => {
 
   bool("autoplay");
   bool("autoNext");
+  bool("emailAvailable");
   text("quality", 16);
   text("language", 16);
 

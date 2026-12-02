@@ -27,6 +27,19 @@ const Watchlist = db.define(
       defaultValue: 'planned',
       field: "status",
     },
+    // Se marca al agregar un titulo que todavia no se podia ver: cuando este completo se avisa
+    // por correo y `notifiedAt` evita avisar dos veces.
+    notifyOnReady: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "notifyOnReady",
+    },
+    notifiedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+      field: "notifiedAt",
+    },
   },
   {
     tableName: "library_watchlist",

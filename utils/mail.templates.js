@@ -6,7 +6,7 @@ const INK = "#07070a";
 
 const escape = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const shell = (preheader, content) => `<!doctype html>
+const shell = (preheader, content, footer = "Si no has sido tú, ignora este correo: nadie podrá entrar en una cuenta sin el código.") => `<!doctype html>
 <html lang="es">
 <body style="margin:0;padding:0;background:#f2f2f4;">
   <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(preheader)}</span>
@@ -19,7 +19,7 @@ const shell = (preheader, content) => `<!doctype html>
         </td></tr>
         <tr><td style="padding:32px 28px;font:15px/1.6 Arial,sans-serif;color:#1b1b20;">${content}</td></tr>
         <tr><td style="padding:16px 28px;border-top:1px solid #ececf0;font:12px/1.5 Arial,sans-serif;color:#80808a;">
-          Si no has sido tú, ignora este correo: nadie podrá entrar en una cuenta sin el código.
+          ${escape(footer)}
         </td></tr>
       </table>
     </td></tr>
@@ -57,4 +57,24 @@ const recovery = ({ code, username, minutes }) => ({
   ),
 });
 
-module.exports = { verification, recovery };
+// Aviso de que un titulo de la lista ya tiene todos sus episodios.
+const available = ({ username, title, url }) => ({
+  subject: `${title} ya está disponible en Zenkai`,
+  text: `Hola ${username},
+
+${title}, que tienes en tu lista, ya tiene todos sus episodios disponibles.
+
+Ver ahora: ${url}
+`,
+  html: shell(
+    `${title} ya tiene todos sus episodios`,
+    `<p style="margin:0 0 8px;">Hola <strong>${escape(username)}</strong>,</p>
+     <p style="margin:0 0 24px;"><strong>${escape(title)}</strong>, que tienes en tu lista, ya tiene todos sus episodios disponibles.</p>
+     <p style="margin:0;text-align:center;">
+       <a href="${escape(url)}" style="display:inline-block;background:${ACCENT};color:${INK};font:700 15px Arial,sans-serif;text-decoration:none;padding:12px 24px;">Ver ahora</a>
+     </p>`,
+    "Recibes este correo porque agregaste este título a tu lista cuando aún no tenía episodios.",
+  ),
+});
+
+module.exports = { verification, recovery, available };

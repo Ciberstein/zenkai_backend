@@ -4,6 +4,7 @@ const Anime = require("../models/anime.models");
 const redis = require("../services/modules/redis.service");
 const catalog = require("./handlers/catalog.handler");
 const demo = require("./handlers/demo.handler");
+const library = require("./handlers/library.handler");
 const demoService = require("../services/modules/demo.service");
 const syslog = require("../utils/syslog.util");
 
@@ -62,6 +63,16 @@ const JOBS = [
     handler: catalog.episodes,
     when: catalog.episodesPending,
     ttl: 7200,
+  },
+  {
+    name: 'library:notify',
+    label: 'Avisos de disponibilidad',
+    description: 'Avisa por correo a quien agregó a su lista un título sin episodios cuando ya tiene todos sus episodios disponibles. Solo actúa cuando hay avisos pendientes.',
+    schedule: 'Cada hora, minuto 45',
+    expression: '45 * * * *',
+    handler: library.notify,
+    when: library.pending,
+    ttl: 900,
   },
   // Corre cada hora y solo actua cuando toca: asi el intervalo es cualquier numero de horas y,
   // tras un apagon, se pone al dia en la siguiente hora en vez de esperar al proximo ciclo.

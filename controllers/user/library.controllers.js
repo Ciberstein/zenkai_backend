@@ -1,5 +1,6 @@
 const Library = require("../../models/library.models");
 const Anime = require("../../models/anime.models");
+const availability = require("../../services/modules/availability.service");
 const catchAsync = require("../../utils/catchAsync");
 const { paginate, meta } = require("../../utils/pagination.util");
 
@@ -24,9 +25,12 @@ exports.watchlist = catchAsync(async (req, res) => {
 // Upsert rather than create: the UI toggles a status from a dropdown and
 // should not care whether the title was already on the list.
 exports.track = catchAsync(async (req, res) => {
+  // Solo al agregarlo por primera vez: si ya se podia ver (aunque fuera a medias) no hay nada que avisar.
+  const [{ playable }] = await availability.stats([req.anime.id]);
+
   const [entry] = await Library.Watchlist.findOrCreate({
     where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
-    defaults: { status: req.body.status ?? 'planned' },
+    defaults: { status: req.body.status ?? 'planned', notifyOnReady: playable === 0 },
   });
 
   if (req.body.status && entry.status !== req.body.status) {
