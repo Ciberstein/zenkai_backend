@@ -35,6 +35,11 @@ if (process.env.NODE_ENV === "development")
 app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 
 app.use("/ping", (_, r) => r.send("pong"));
+
+// Manifiesto para Google Cast: lo pide la TV (origen www.gstatic.com), no el sitio, asi que va antes
+// del CORS general, abierto y solo de lectura.
+app.get("/cast/:episodeId/master.m3u8", cors({ origin: "*" }), require("./controllers/public/cast.controllers").master);
+
 app.use(cors(cors_conf));
 app.use(helmet());
 app.use(cookieParser());
