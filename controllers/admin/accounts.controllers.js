@@ -1,5 +1,7 @@
 const Accounts = require("../../models/accounts.models");
 const Profile = require("../../models/profile.models");
+const Library = require("../../models/library.models");
+const Anime = require("../../models/anime.models");
 const services = require("../../services");
 const catchAsync = require("../../utils/catchAsync");
 const LOG_ACTIONS = require("../../utils/log.actions");
@@ -57,4 +59,20 @@ exports.roles = catchAsync(async (_, res) => {
   const roles = await Accounts.Role.findAll({ order: [["authority", "ASC"]] });
 
   return res.status(200).send(roles);
+});
+
+const ANIME_ATTRS = ["id", "malId", "slug", "title", "image", "score", "type", "episodesCount", "year"];
+
+// What an account has saved: its watchlist (with status), favorites and the scores it gave.
+exports.library = catchAsync(async (req, res) => {
+  const where = { accountId: req.account.id };
+  const include = [{ model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS }];
+
+  const [watchlist, favorites, ratings] = await Promise.all([
+    Library.Watchlist.findAll({ where, attributes: ["id", "status", "updatedAt"], include, order: [["updatedAt", "DESC"]] }),
+    Library.Favorite.findAll({ where, attributes: ["id", "createdAt"], include, order: [["createdAt", "DESC"]] }),
+    Library.Rating.findAll({ where, attributes: ["id", "score", "updatedAt"], include, order: [["updatedAt", "DESC"]] }),
+  ]);
+
+  return res.status(200).send({ watchlist, favorites, ratings });
 });

@@ -21,6 +21,11 @@ router.get("/roles",
   controllers.accounts.roles,
 );
 
+router.get("/:id/library",
+  middlewares.accounts.account,
+  controllers.accounts.library,
+);
+
 router.get("/:id",
   middlewares.accounts.account,
   controllers.accounts.account,
