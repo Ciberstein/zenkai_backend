@@ -180,6 +180,13 @@ const renditions = (height) => {
 
 const posix = (p) => p.replace(/\\/g, "/");
 
+// Un doblaje suele empezar unos instantes despues que el video (su pista arranca en 1 s, por
+// ejemplo). El navegador lo respeta porque lee las marcas de tiempo, pero la TV (Chromecast) reproduce
+// cada pista desde el inicio de su lista y lo oye ese tiempo adelantado. Esto rellena el hueco con
+// silencio para que toda pista de audio empiece exactamente donde empieza el video; el resto del audio
+// no se toca (async=1 solo corrige el principio).
+const ALIGN_AUDIO = "aresample=async=1:first_pts=0";
+
 const convert = async (out, job, log) => {
   const info = await probe(job.video);
 
@@ -238,6 +245,8 @@ const convert = async (out, job, log) => {
           `-force_key_frames:v:${index}`, "expr:gte(t,n_forced*2)", `-sc_threshold:v:${index}`, "0",
         ];
       })),
+    // Todas las pistas empiezan a la vez que el video (ver ALIGN_AUDIO).
+    ...tracks.flatMap((_, index) => [`-filter:a:${index}`, ALIGN_AUDIO]),
     "-c:a", "aac", "-b:a", "160k", "-ac", "2",
     "-f", "hls", "-hls_time", "6", "-hls_playlist_type", "vod",
     "-hls_flags", "independent_segments", "-hls_segment_type", "mpegts",
@@ -537,9 +546,11 @@ const addAudio = async (ctx, job) => {
     const out = path.join(dir, 'out');
     fs.mkdirSync(out);
 
-    const shift = offsetMs > 0
-      ? ['-af', `adelay=${offsetMs}:all=1`]
-      : offsetMs < 0 ? ['-af', `atrim=start=${-offsetMs / 1000},asetpts=PTS-STARTPTS`] : [];
+    // Primero se alinea con el video (ALIGN_AUDIO) y despues se aplica el desfase manual, si lo hay.
+    const manual = offsetMs > 0
+      ? `,adelay=${offsetMs}:all=1`
+      : offsetMs < 0 ? `,atrim=start=${-offsetMs / 1000},asetpts=PTS-STARTPTS` : '';
+    const shift = ['-af', `${ALIGN_AUDIO}${manual}`];
 
     log(`Convirtiendo el audio (${lang}${info.audio.length > 1 ? `, pista ${track} de ${info.audio.length}` : ''}${offsetMs ? `, desfase ${offsetMs} ms` : ''})`);
 
