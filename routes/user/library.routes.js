@@ -12,6 +12,11 @@ const middlewares = {
 
 const router = express.Router();
 
+router.get("/state/:malId",
+  middlewares.library.anime,
+  controllers.library.state,
+);
+
 router.get("/watchlist",
   controllers.library.watchlist,
 );

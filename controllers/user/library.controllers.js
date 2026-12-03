@@ -48,6 +48,18 @@ exports.untrack = catchAsync(async (req, res) => {
   return res.status(200).send({ message: "Removed from watchlist" });
 });
 
+// Si el titulo ya esta en la lista (y con que estado) y en favoritos: lo que pinta la ficha del anime.
+exports.state = catchAsync(async (req, res) => {
+  const where = { accountId: req.sessionAccount.id, animeId: req.anime.id };
+
+  const [entry, favorite] = await Promise.all([
+    Library.Watchlist.findOne({ where, attributes: ["status"] }),
+    Library.Favorite.findOne({ where, attributes: ["id"] }),
+  ]);
+
+  return res.status(200).send({ tracked: Boolean(entry), status: entry?.status ?? null, favorited: Boolean(favorite) });
+});
+
 exports.favorites = catchAsync(async (req, res) => {
   const favorites = await Library.Favorite.findAll({
     where: { accountId: req.sessionAccount.id },
