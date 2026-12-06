@@ -9,10 +9,10 @@ const { restrictTo } = require("../../middlewares/auth/auth.middlewares");
 
 const router = express.Router();
 
-// Disponibilidad del catalogo: la ve tambien el moderador, que es quien lo gestiona.
-router.get("/catalog", controllers.stats.catalog);
+// Todas las estadisticas son solo del administrador.
+router.use(restrictTo(ROLES.ADMIN));
 
-// Registros y visualizaciones de usuarios: solo el administrador.
-router.get("/activity", restrictTo(ROLES.ADMIN), controllers.stats.activity);
+router.get("/catalog", controllers.stats.catalog);
+router.get("/activity", controllers.stats.activity);
 
 module.exports = router;

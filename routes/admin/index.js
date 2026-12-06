@@ -8,6 +8,7 @@ const routes = {
   accounts: require("./account.routes"),
   jobs: require("./jobs.routes"),
   stats: require("./stats.routes"),
+  comments: require("./comments.routes"),
 };
 
 // MIDDLEWARES
@@ -23,6 +24,7 @@ router.use(middlewares.auth.protect, restrictTo(ROLES.MODERATOR));
 
 // El moderador solo gestiona el catalogo; el resto del panel es del administrador.
 router.use("/anime", routes.anime);
+router.use("/comments", routes.comments);
 router.use("/stats", routes.stats);
 router.use("/app", restrictTo(ROLES.ADMIN), routes.app);
 router.use("/accounts", restrictTo(ROLES.ADMIN), routes.accounts);

@@ -18,6 +18,8 @@ const LOG_ACTIONS = {
   AUDIO_UPDATE: "audio:update",
   SEGMENT_UPDATE: "segment:update",
   UPLOAD_CREATE: "upload:create",
+  COMMENT_DELETE: "comment:delete",
+  COMMENT_UPDATE: "comment:update",
   CONFIG_UPDATE: "config:update",
   JOB_RUN: "job:run",
 };
