@@ -16,6 +16,11 @@ router.get("/",
   controllers.anime.list,
 );
 
+// Estrenos que ya llegaron y siguen sin video (antes de "/:id", que se lo comeria).
+router.get("/pending",
+  controllers.anime.pending,
+);
+
 router.post("/sync/:malId",
   controllers.anime.sync,
 );

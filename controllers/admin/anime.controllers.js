@@ -14,6 +14,41 @@ const hls = require("../../utils/hls.util");
 const segments = require("../../services/modules/segments.service");
 
 const { jikan, mal } = services;
+const { db } = require("../../database/config");
+
+// Series en emision con episodios cuya fecha de estreno ya llego y siguen sin video. Solo cuentan
+// las series que ya tienen algun episodio reproducible (las que ya se estan cubriendo): sin eso
+// saldrian todas las emisiones del catalogo. Una fila por serie, la mas atrasada primero.
+// El dia del estreno no es atraso (llega como fecha, sin hora, y el episodio tarda en estar listo).
+exports.pending = catchAsync(async (_, res) => {
+  const rows = await db.query(
+    `SELECT a.id, a."malId", a.title, a.image,
+            COUNT(*)::int AS missing,
+            MIN(e.number)::int AS "firstNumber",
+            MAX(e.number)::int AS "lastNumber",
+            to_char(MIN(e.aired::date), 'YYYY-MM-DD') AS since,
+            (current_date - MIN(e.aired::date))::int AS "daysLate"
+       FROM anime.anime_anime a
+       JOIN anime.anime_episodes e ON e."animeId" = a.id AND e.visible = true
+      WHERE a.visible = true
+        AND a.status ILIKE '%currently airing%'
+        AND e.aired IS NOT NULL
+        AND e.aired::date <= current_date
+        AND NOT EXISTS (SELECT 1 FROM anime.anime_sources s WHERE s."episodeId" = e.id AND s.active = true)
+        AND EXISTS (
+          SELECT 1 FROM anime.anime_episodes e2
+            JOIN anime.anime_sources s2 ON s2."episodeId" = e2.id AND s2.active = true
+           WHERE e2."animeId" = a.id AND e2.visible = true
+        )
+      GROUP BY a.id, a."malId", a.title, a.image
+      ORDER BY MIN(e.aired::date) ASC, a.title ASC
+      LIMIT 100`,
+    { type: db.QueryTypes.SELECT },
+  );
+
+  return res.status(200).send(rows);
+});
+
 
 exports.list = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
