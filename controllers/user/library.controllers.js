@@ -61,14 +61,18 @@ exports.state = catchAsync(async (req, res) => {
 });
 
 exports.favorites = catchAsync(async (req, res) => {
-  const favorites = await Library.Favorite.findAll({
+  const { page, limit, offset } = paginate(req.query);
+
+  const { count, rows } = await Library.Favorite.findAndCountAll({
     where: { accountId: req.sessionAccount.id },
     attributes: ["id", "createdAt"],
     include: [{ model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS }],
-    order: [["createdAt", "DESC"]],
+    order: [["createdAt", "DESC"], ["id", "DESC"]],
+    limit,
+    offset,
   });
 
-  return res.status(200).send(favorites);
+  return res.status(200).send({ data: rows, pagination: meta({ page, limit, count }) });
 });
 
 exports.favorite = catchAsync(async (req, res) => {
