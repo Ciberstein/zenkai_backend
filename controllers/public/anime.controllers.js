@@ -90,6 +90,8 @@ const card = (node) => ({
   title: node.title,
   image: node.main_picture?.large ?? node.main_picture?.medium ?? null,
   ...(node.relation ? { relation: node.relation } : {}),
+  ...(node.start_date ? { year: Number(node.start_date.slice(0, 4)) } : {}),
+  ...(node.media_type ? { type: node.media_type } : {}),
 });
 
 exports.anime = catchAsync(async (req, res) => {
@@ -113,22 +115,37 @@ exports.anime = catchAsync(async (req, res) => {
 
 // Recomendaciones y relacionados salen de la misma peticion de la ficha, y no
 // se replican en base: son colas largas que no justifican el espacio.
-exports.recommendations = catchAsync(async (req, res) => {
-  const detail = await mal.anime(req.malId).catch(() => null);
-  if (!detail) return res.status(200).send([]);
-
-  const entries = [...mal.recommendations(detail), ...mal.related(detail)];
-
+// Se devuelve la fila local cuando existe (trae `available` y nuestro slug) y
+// la de MAL solo para lo que aun no este replicado.
+const resolve = async (entries) => {
   const local = await Anime.Anime.findAll({
     where: { malId: entries.map((entry) => entry.id), visible: true },
     attributes: cards(),
   });
 
-  // Se devuelve la fila local cuando existe (trae `available` y nuestro slug) y
-  // la de MAL solo para lo que aun no este replicado.
   const byMal = new Map(local.map((row) => [row.malId, row]));
 
-  return res.status(200).send(entries.map((entry) => byMal.get(entry.id) ?? card(entry)));
+  return entries.map((entry) => {
+    const row = byMal.get(entry.id);
+    if (!row) return card(entry);
+
+    return { ...row.toJSON(), mal_id: row.malId, ...(entry.relation ? { relation: entry.relation } : {}) };
+  });
+};
+
+exports.recommendations = catchAsync(async (req, res) => {
+  const detail = await mal.anime(req.malId).catch(() => null);
+  if (!detail) return res.status(200).send([]);
+
+  return res.status(200).send(await resolve(mal.recommendations(detail)));
+});
+
+// Secuelas, precuelas, peliculas, spin-offs... de la ficha, para saltar entre temporadas.
+exports.related = catchAsync(async (req, res) => {
+  const detail = await mal.anime(req.malId).catch(() => null);
+  if (!detail) return res.status(200).send([]);
+
+  return res.status(200).send(await resolve(mal.related(detail)));
 });
 
 // Unico dato de la ficha que sigue viniendo de Jikan: la API oficial ignora el

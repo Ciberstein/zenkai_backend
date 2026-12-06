@@ -46,6 +46,11 @@ router.get("/:malId/recommendations",
   controllers.anime.recommendations,
 );
 
+router.get("/:malId/related",
+  middlewares.anime.anime,
+  controllers.anime.related,
+);
+
 router.get("/:malId/comments",
   middlewares.anime.anime,
   middlewares.anime.local,

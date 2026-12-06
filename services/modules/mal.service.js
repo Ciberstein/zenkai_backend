@@ -23,7 +23,7 @@ const FIELDS = [
 
 // Solo para la ficha: son pesados y no tienen sentido pedirlos por cada una de
 // las 500 entradas de una tanda del backfill.
-const DETAIL_FIELDS = [FIELDS, "recommendations", "related_anime", "statistics"].join(",");
+const DETAIL_FIELDS = [FIELDS, "recommendations", "related_anime{start_date,media_type}", "statistics"].join(",");
 
 const client = axios.create({
   timeout: 20000,
