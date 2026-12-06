@@ -159,33 +159,58 @@ exports.characters = catchAsync(async (req, res) => {
 // Nuestra lista de episodios (la reproducible). El progreso se adjunta solo
 // para un usuario con sesion, para que la grilla pinte la barra de continuar
 // en una sola llamada.
+//
+// Sin `page` devuelve la lista entera (la usan el reproductor y los botones de anterior/siguiente).
+// Con `page` (y `limit`, `sort=desc` para los mas nuevos primero) devuelve una pagina:
+// `{ data, pagination, first }`, donde `first` es el numero del primer episodio de la serie.
 exports.episodes = catchAsync(async (req, res) => {
-  const episodes = await Anime.Episode.findAll({
-    where: { animeId: req.anime.id, visible: true },
-    attributes: ["id", "number", "title", "thumbnail", "duration", "filler", "recap", "aired"],
-    order: [["number", "ASC"]],
-  });
+  const where = { animeId: req.anime.id, visible: true };
+  const attributes = ["id", "number", "title", "thumbnail", "duration", "filler", "recap", "aired"];
+  const paged = req.query.page !== undefined;
+  const direction = req.query.sort === "desc" ? "DESC" : "ASC";
+
+  let episodes;
+  let extra = {};
+
+  if (paged) {
+    const { page, limit, offset } = paginate(req.query);
+    const [{ count, rows }, first] = await Promise.all([
+      Anime.Episode.findAndCountAll({ where, attributes, order: [["number", direction]], limit, offset }),
+      Anime.Episode.min("number", { where }),
+    ]);
+
+    episodes = rows;
+    extra = { pagination: pagination({ page, limit, count }), first: first ?? null };
+  } else {
+    episodes = await Anime.Episode.findAll({ where, attributes, order: [["number", "ASC"]] });
+  }
 
   // Episodios sin miniatura: se piden a Kitsu por detras (la proxima visita ya las tiene).
   if (thumbnails.due(req.anime, episodes)) {
     thumbnails.fillFromKitsu(Anime, req.anime).catch((err) => console.error(`[thumbnails] ${req.anime.malId}: ${err.message}`));
   }
 
-  if (!req.sessionAccount) return res.status(200).send(episodes);
+  let data = episodes;
 
-  const history = await Library.History.findAll({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
-    attributes: ["episodeId", "progress", "duration", "completed"],
-  });
+  if (req.sessionAccount) {
+    const history = await Library.History.findAll({
+      where: {
+        accountId: req.sessionAccount.id,
+        animeId: req.anime.id,
+        ...(paged ? { episodeId: episodes.map((episode) => episode.id) } : {}),
+      },
+      attributes: ["episodeId", "progress", "duration", "completed"],
+    });
 
-  const byEpisode = new Map(history.map((row) => [row.episodeId, row]));
+    const byEpisode = new Map(history.map((row) => [row.episodeId, row]));
 
-  return res.status(200).send(
-    episodes.map((episode) => ({
+    data = episodes.map((episode) => ({
       ...episode.toJSON(),
       history: byEpisode.get(episode.id) ?? null,
-    }))
-  );
+    }));
+  }
+
+  return res.status(200).send(paged ? { data, ...extra } : data);
 });
 
 exports.episode = catchAsync(async (req, res) => {
