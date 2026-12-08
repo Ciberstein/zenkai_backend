@@ -22,6 +22,20 @@ const PRIORITY = ["op", "ed", "recap", "mixed-op", "mixed-ed"];
 // tiempos no valen. (La duracion de Jikan viene en minutos redondeados, de ahi la holgura.)
 const MAX_DIFF = 120;
 
+// Los datos son comunitarios y traen errores, como un "ending" marcado encima del opening: el ending
+// tiene que empezar en la segunda mitad del episodio, y la intro y el resumen en la primera.
+const plausible = (type, start, total) => !total || (type === "outro" ? start > total / 2 : start < total / 2);
+
+// Dos tramos no pueden pisarse: el que empieza antes termina donde empieza el siguiente.
+const separate = (list) => {
+  const sorted = [...list].sort((a, b) => a.start - b.start);
+  return sorted
+    .map((item, i) => ({ ...item, end: Math.min(item.end, sorted[i + 1]?.start ?? item.end) }))
+    .filter((item) => item.end - item.start >= 5);
+};
+
+const isMixed = (rank) => rank >= PRIORITY.indexOf("mixed-op");
+
 // Devuelve [{ type, start, end, confidence }] (segundos) o [] si no hay datos fiables.
 // `length`: duracion en segundos del video que tenemos (0 o null si no se conoce).
 const skipTimes = async (malId, number, length = 0) => {
@@ -37,7 +51,7 @@ const skipTimes = async (malId, number, length = 0) => {
     const type = TYPES[result.skipType];
     const { startTime: start, endTime: end } = result.interval ?? {};
 
-    if (!type || !(end > start) || start < 0) continue;
+    if (!type || !(end > start) || start < 0 || !plausible(type, start, result.episodeLength || length)) continue;
 
     const diff = length && result.episodeLength ? Math.abs(result.episodeLength - length) : null;
     if (diff !== null && diff > MAX_DIFF) continue;
@@ -47,14 +61,17 @@ const skipTimes = async (malId, number, length = 0) => {
     const rank = PRIORITY.indexOf(result.skipType);
     const current = picked.get(type);
 
-    // Entre varios del mismo tipo: el de la version mas parecida; a igualdad, el tipo "limpio".
-    if (!current || diff !== null && current.diff !== null && diff < current.diff
-      || (diff === current?.diff && rank < current.rank)) {
+    // Entre varios del mismo tipo: el "limpio" manda sobre el "mixto"; entre iguales, la version mas parecida.
+    const better = () => (isMixed(rank) !== isMixed(current.rank)
+      ? !isMixed(rank)
+      : (diff ?? Infinity) < (current.diff ?? Infinity));
+
+    if (!current || better()) {
       picked.set(type, { type, start, end, confidence, diff, rank });
     }
   }
 
-  return [...picked.values()].map(({ type, start, end, confidence }) => ({ type, start, end, confidence }));
+  return separate([...picked.values()]).map(({ type, start, end, confidence }) => ({ type, start, end, confidence }));
 };
 
 module.exports = { skipTimes };

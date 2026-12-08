@@ -24,6 +24,15 @@ const fetchFromAniskip = async (Anime, { episode, malId, length = null }) => {
   let saved = 0;
   let kept = 0;
 
+  // Lo que AniSkip dio antes y ya no vale (un tramo erroneo) se quita; lo manual o detectado se queda.
+  // Sin ningun resultado no se borra nada.
+  if (times.length) {
+    const valid = new Set(times.map((time) => time.type));
+    for (const segment of existing) {
+      if (segment.source === "aniskip" && !valid.has(segment.type)) await segment.destroy();
+    }
+  }
+
   for (const time of times) {
     const current = byType.get(time.type);
 
