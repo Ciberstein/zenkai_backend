@@ -14,7 +14,7 @@ const PAGE_SIZE = 25;
 // que gestiona el panel (featured, visible) ni el banner subido a mano.
 const UPDATABLE = [
   "title", "titleEnglish", "titleJapanese", "slug", "synopsis", "type", "status",
-  "episodesCount", "duration", "rating", "score", "season", "year", "image",
+  "episodesCount", "duration", "rating", "adult", "score", "season", "year", "image",
   "trailer", "studios", "rank", "popularity", "members", "favoritesCount",
   "scoredBy", "airedFrom", "airedTo", "broadcastDay", "origin", "titles", "syncedAt",
 ];

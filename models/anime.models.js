@@ -73,6 +73,14 @@ const Anime = db.define(
       allowNull: true,
       field: "rating",
     },
+    // +18 (clasificacion Rx o genero Hentai). Se guarda calculado para separarlo
+    // del catalogo normal con un simple filtro, sin joins en cada listado.
+    adult: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "adult",
+    },
     score: {
       type: DataTypes.FLOAT,
       allowNull: true,
@@ -201,6 +209,7 @@ const Anime = db.define(
     schema: "anime",
     indexes: [
       { fields: ["score"] },
+      { fields: ["adult"] },
       { fields: ["popularity"] },
       { fields: ["year", "season"] },
       { fields: ["broadcastDay"] },

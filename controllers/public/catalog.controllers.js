@@ -2,6 +2,7 @@ const Anime = require("../../models/anime.models");
 const catchAsync = require("../../utils/catchAsync");
 const { paginate } = require("../../utils/pagination.util");
 const query = require("../../utils/catalog.query.util");
+const { HENTAI_GENRE } = require("../../utils/anime.util");
 const { Op } = require("sequelize");
 
 const CARD_ATTRS = [
@@ -19,7 +20,7 @@ const pagination = ({ page, limit, count }) => {
 
 const list = async ({ where, order, page, limit, offset }) => {
   const { count, rows } = await Anime.Anime.findAndCountAll({
-    where: { visible: true, ...where },
+    where: { visible: true, adult: false, ...where },
     attributes: cards(),
     order,
     limit,
@@ -45,7 +46,7 @@ exports.top = catchAsync(async (req, res) => {
   const preset = TOP_FILTERS[filter] ?? { where: {}, order: 'rank' };
 
   return res.status(200).send(await list({
-    where: { ...preset.where, ...(type ? { type: { [Op.iLike]: type } } : {}) },
+    where: { ...preset.where, ...query.adult(req.query.adult), ...(type ? { type: { [Op.iLike]: type } } : {}) },
     order: query.order(preset.order),
     page,
     limit,
@@ -105,7 +106,7 @@ exports.schedules = catchAsync(async (req, res) => {
   }
 
   const rows = await Anime.Anime.findAll({
-    where: { visible: true, ...where },
+    where: { visible: true, adult: false, ...where },
     attributes: cards(),
     order: query.order('members'),
     limit,
@@ -115,7 +116,9 @@ exports.schedules = catchAsync(async (req, res) => {
 });
 
 exports.genres = catchAsync(async (_, res) => {
+  // "Hentai" no es un filtro del catalogo normal: tiene su propia seccion.
   const genres = await Anime.Genre.findAll({
+    where: { malId: { [Op.ne]: HENTAI_GENRE } },
     attributes: ["id", "malId", "name", "slug"],
     order: [["name", "ASC"]],
   });
@@ -129,7 +132,7 @@ exports.home = catchAsync(async (req, res) => {
   const limit = Number(req.query.limit) || 12;
   const { year, season } = query.currentSeason();
 
-  const base = { visible: true };
+  const base = { visible: true, adult: false };
   const attributes = cards();
 
   const [featured, latest, now, top] = await Promise.all([

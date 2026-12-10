@@ -60,6 +60,9 @@ const byQuery = (q) => {
   ];
 };
 
+// +18 aparte: lo normal nunca lo incluye, y `adult=only` devuelve solo eso.
+const adult = (value) => ({ adult: value === 'only' });
+
 // Marca si el titulo tiene algo reproducible, sin traerse los episodios.
 const available = db.literal(`(
   EXISTS (
@@ -87,4 +90,4 @@ const currentSeason = (date = new Date()) => {
   return { year: date.getFullYear(), season: seasons[date.getMonth()] };
 };
 
-module.exports = { ORDERS, order, byGenres, byQuery, available, availableIds, currentSeason };
+module.exports = { adult, ORDERS, order, byGenres, byQuery, available, availableIds, currentSeason };

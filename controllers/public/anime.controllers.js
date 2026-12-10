@@ -46,7 +46,7 @@ exports.search = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
   const { q, genres, type, status, year, season, min_score, order_by, sort } = req.query;
 
-  const where = { visible: true };
+  const where = { visible: true, ...query.adult(req.query.adult) };
 
   if (q) where[Op.or] = query.byQuery(q);
   if (type) where.type = { [Op.iLike]: type };
@@ -120,12 +120,13 @@ exports.anime = catchAsync(async (req, res) => {
 const resolve = async (entries) => {
   const local = await Anime.Anime.findAll({
     where: { malId: entries.map((entry) => entry.id), visible: true },
-    attributes: cards(),
+    attributes: cards(["adult"]),
   });
 
   const byMal = new Map(local.map((row) => [row.malId, row]));
 
-  return entries.map((entry) => {
+  // El +18 no aparece como recomendacion ni relacionado de un titulo normal.
+  return entries.filter((entry) => !byMal.get(entry.id)?.adult).map((entry) => {
     const row = byMal.get(entry.id);
     if (!row) return card(entry);
 

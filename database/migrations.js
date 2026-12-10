@@ -21,6 +21,7 @@ const COLUMNS = [
   { schema: "anime", table: "anime_anime", column: "thumbnailsSyncedAt", type: "TIMESTAMP WITH TIME ZONE" },
   { schema: "anime", table: "anime_sync_state", column: "startedAt", type: "TIMESTAMP WITH TIME ZONE" },
   { schema: "anime", table: "anime_episodes", column: "edited", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { schema: "anime", table: "anime_anime", column: "adult", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "library", table: "library_watchlist", column: "notifyOnReady", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "library", table: "library_watchlist", column: "notifiedAt", type: "TIMESTAMP WITH TIME ZONE" },
 ];
@@ -48,7 +49,30 @@ const ensureColumns = async () => {
     }
   }
 
+  await markAdult();
+
   syslog.ok('MIGRATIONS STATUS', 'READY');
+};
+
+// Marca como +18 lo que ya estaba en base antes de existir la columna: clasificacion
+// Rx o genero Hentai (id 12 en MAL). Idempotente y barato: solo toca filas aun sin marcar.
+const markAdult = async () => {
+  try {
+    if (!(await exists("anime", "anime_anime"))) return;
+
+    await db.query(`
+      UPDATE "anime"."anime_anime" a SET "adult" = true
+       WHERE a."adult" = false AND (
+         a."rating" ILIKE 'rx%' OR EXISTS (
+           SELECT 1 FROM "anime"."anime_anime_genres" ag
+             JOIN "anime"."anime_genres" g ON g."id" = ag."genreId"
+            WHERE ag."animeId" = a."id" AND g."malId" = 12
+         )
+       );
+    `);
+  } catch (err) {
+    syslog.fail('Migrations', `adult backfill: ${err.message}`);
+  }
 };
 
 module.exports = { ensureColumns };

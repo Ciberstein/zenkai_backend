@@ -15,6 +15,13 @@ const date = (value) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
+// Hentai: clasificacion Rx ("Rx - Hentai" en Jikan, "rx" en MAL) o el genero
+// Hentai (id 12). Es lo que se separa del catalogo normal.
+const HENTAI_GENRE = 12;
+
+const isAdult = (rating, genres = []) =>
+  /^rx/i.test(String(rating ?? "")) || genres.some((genre) => (genre.mal_id ?? genre.id) === HENTAI_GENRE);
+
 // Mapea un elemento de Jikan a nuestras columnas. Sirve igual para el detalle
 // (`/anime/{id}/full`) que para cada item del listado (`/anime?page=N`), que es
 // lo que usa el backfill: ambos traen los mismos campos.
@@ -30,6 +37,7 @@ const fromJikan = (payload) => ({
   episodesCount: payload.episodes ?? null,
   duration: payload.duration ?? null,
   rating: payload.rating ?? null,
+  adult: isAdult(payload.rating, [...(payload.genres ?? []), ...(payload.explicit_genres ?? [])]),
   score: payload.score ?? null,
   season: payload.season ?? null,
   year: payload.year ?? payload.aired?.prop?.from?.year ?? null,
@@ -103,6 +111,7 @@ const fromMal = (node) => ({
   episodesCount: node.num_episodes || null,
   duration: malDuration(node.average_episode_duration),
   rating: node.rating ?? null,
+  adult: isAdult(node.rating, node.genres),
   score: node.mean ?? null,
   season: node.start_season?.season ?? null,
   year: node.start_season?.year ?? null,
@@ -129,5 +138,5 @@ const genresFromMal = (node) =>
   (node.genres ?? []).map(({ id, name }) => ({ malId: id, name, slug: slugify(name) }));
 
 module.exports = {
-  slugify, fromJikan, genresFromJikan, episodesFromJikan, fromMal, genresFromMal,
+  slugify, isAdult, HENTAI_GENRE, fromJikan, genresFromJikan, episodesFromJikan, fromMal, genresFromMal,
 };
