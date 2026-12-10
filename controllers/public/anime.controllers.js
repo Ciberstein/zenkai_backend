@@ -7,6 +7,8 @@ const catchAsync = require("../../utils/catchAsync");
 const { paginate } = require("../../utils/pagination.util");
 const query = require("../../utils/catalog.query.util");
 const { fromMal } = require("../../utils/anime.util");
+const AppError = require("../../utils/appError");
+const { canViewAdult } = require("../../utils/roles");
 const { Op } = require("sequelize");
 
 const thumbnails = require("../../services/modules/thumbnails.service");
@@ -44,6 +46,10 @@ const pagination = ({ page, limit, count }) => {
 // filtros combinables y funcionando aunque MyAnimeList este caido.
 exports.search = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
+  if (req.query.adult === "only" && !canViewAdult(req.sessionAccount)) {
+    throw new AppError("This section is only available with a +18 plan", 403);
+  }
+
   const { q, genres, type, status, year, season, min_score, order_by, sort } = req.query;
 
   const where = { visible: true, ...query.adult(req.query.adult) };
@@ -109,6 +115,10 @@ exports.anime = catchAsync(async (req, res) => {
   // y se guarda, asi la siguiente visita ya sale de base.
   const detail = await mal.anime(req.malId);
   const [created] = await Anime.Anime.upsert(fromMal(detail), { returning: true });
+
+  if (created.adult && !canViewAdult(req.sessionAccount)) {
+    throw new AppError("This title is only available with a +18 plan", 403);
+  }
 
   return res.status(200).send({ ...created.toJSON(), mal_id: created.malId, available: false });
 });

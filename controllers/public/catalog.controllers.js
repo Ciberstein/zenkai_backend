@@ -3,6 +3,8 @@ const catchAsync = require("../../utils/catchAsync");
 const { paginate } = require("../../utils/pagination.util");
 const query = require("../../utils/catalog.query.util");
 const { HENTAI_GENRE } = require("../../utils/anime.util");
+const AppError = require("../../utils/appError");
+const { canViewAdult } = require("../../utils/roles");
 const { Op } = require("sequelize");
 
 const CARD_ATTRS = [
@@ -42,6 +44,10 @@ const TOP_FILTERS = {
 exports.top = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
   const { type, filter } = req.query;
+
+  if (req.query.adult === 'only' && !canViewAdult(req.sessionAccount)) {
+    throw new AppError('This section is only available with a +18 plan', 403);
+  }
 
   const preset = TOP_FILTERS[filter] ?? { where: {}, order: 'rank' };
 

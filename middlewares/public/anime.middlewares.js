@@ -2,6 +2,12 @@ const Anime = require("../../models/anime.models");
 const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
 const { isInteger } = require("../../utils/validators");
+const { canViewAdult } = require("../../utils/roles");
+
+// El +18 es una biblioteca aparte: sin el rol adecuado ni la ficha se sirve.
+const ADULT_ONLY = "This title is only available with a +18 plan";
+
+exports.ADULT_ONLY = ADULT_ONLY;
 
 // Resuelve :malId contra el espejo local. Que no este no es error: puede ser
 // una entrada nueva de MAL o que el backfill aun no haya llegado ahi, y el
@@ -18,6 +24,10 @@ exports.anime = catchAsync(async (req, _, next) => {
     where: { malId: req.malId, visible: true },
     include: [{ model: Anime.Genre, as: "genres", attributes: ["id", "name", "slug"], through: { attributes: [] } }],
   });
+
+  if (req.anime?.adult && !canViewAdult(req.sessionAccount)) {
+    return next(new AppError(ADULT_ONLY, 403));
+  }
 
   // Reproducible = tiene al menos un episodio visible con una fuente activa.
   // Estar en el catalogo no implica poder verlo: el espejo trae las ~29.000

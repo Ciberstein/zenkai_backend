@@ -7,6 +7,7 @@ const controllers = {
 
 // MIDDLEWARES
 const middlewares = {
+  auth: require("../../middlewares/auth/auth.middlewares"),
   anime: require("../../middlewares/public/anime.middlewares"),
 };
 
@@ -17,6 +18,7 @@ router.get("/home",
 );
 
 router.get("/top",
+  middlewares.auth.optional,
   controllers.catalog.top,
 );
 
