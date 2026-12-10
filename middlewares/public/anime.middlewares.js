@@ -19,9 +19,15 @@ exports.anime = catchAsync(async (req, _, next) => {
 
   req.malId = Number(malId);
   req.anime = await Anime.Anime.findOne({
-    where: { malId: req.malId, visible: true },
+    where: { malId: req.malId },
     include: [{ model: Anime.Genre, as: "genres", attributes: ["id", "name", "slug"], through: { attributes: [] } }],
   });
+
+  // Oculto desde el panel: para la web es como si no existiera. Se comprueba aqui y no en la consulta,
+  // porque "no esta en el espejo" hace que el controller lo pida en vivo a MAL y lo sirva igualmente.
+  if (req.anime && !req.anime.visible) {
+    return next(new AppError(`Anime not found`, 404));
+  }
 
   if (req.anime?.adult && !canViewAdult(req.sessionAccount)) {
     return next(new AppError(`Anime not found`, 404));

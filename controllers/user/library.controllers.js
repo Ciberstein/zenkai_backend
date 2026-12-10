@@ -4,6 +4,14 @@ const availability = require("../../services/modules/availability.service");
 const catchAsync = require("../../utils/catchAsync");
 const { paginate, meta } = require("../../utils/pagination.util");
 
+const { canViewAdult } = require("../../utils/roles");
+
+// Lo oculto desde el panel no sale en las listas personales, y el +18 solo con el rol.
+const visibleAnime = (req) => ({
+  model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS, required: true,
+  where: { visible: true, ...(canViewAdult(req.sessionAccount) ? {} : { adult: false }) },
+});
+
 const ANIME_ATTRS = ["id", "malId", "slug", "title", "image", "score", "type", "episodesCount", "year"];
 
 exports.watchlist = catchAsync(async (req, res) => {
@@ -13,7 +21,7 @@ exports.watchlist = catchAsync(async (req, res) => {
   const { count, rows } = await Library.Watchlist.findAndCountAll({
     where: { accountId: req.sessionAccount.id, ...(status ? { status } : {}) },
     attributes: ["id", "status", "createdAt"],
-    include: [{ model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS }],
+    include: [visibleAnime(req)],
     order: [["updatedAt", "DESC"]],
     limit,
     offset,
@@ -66,7 +74,7 @@ exports.favorites = catchAsync(async (req, res) => {
   const { count, rows } = await Library.Favorite.findAndCountAll({
     where: { accountId: req.sessionAccount.id },
     attributes: ["id", "createdAt"],
-    include: [{ model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS }],
+    include: [visibleAnime(req)],
     order: [["createdAt", "DESC"], ["id", "DESC"]],
     limit,
     offset,
