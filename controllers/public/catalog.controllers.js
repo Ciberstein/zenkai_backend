@@ -9,7 +9,7 @@ const { Op } = require("sequelize");
 
 const CARD_ATTRS = [
   "id", "malId", "slug", "title", "titleEnglish", "image", "score", "type",
-  "episodesCount", "year", "season", "status", "popularity", "members",
+  "episodesCount", "year", "season", "status", "popularity", "members", "adult",
 ];
 
 const cards = () => [...CARD_ATTRS, [query.available, "available"]];
@@ -46,7 +46,7 @@ exports.top = catchAsync(async (req, res) => {
   const { type, filter } = req.query;
 
   if (req.query.adult === 'only' && !canViewAdult(req.sessionAccount)) {
-    throw new AppError('This section is only available with a +18 plan', 403);
+    throw new AppError('Not found', 404);
   }
 
   const preset = TOP_FILTERS[filter] ?? { where: {}, order: 'rank' };

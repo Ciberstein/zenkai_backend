@@ -21,7 +21,7 @@ const STALE_DAYS = 14;
 
 const CARD_ATTRS = [
   "id", "malId", "slug", "title", "titleEnglish", "image", "score", "type",
-  "episodesCount", "year", "season", "status", "popularity", "members",
+  "episodesCount", "year", "season", "status", "popularity", "members", "adult",
 ];
 
 const cards = (extra = []) => [...CARD_ATTRS, ...extra, [query.available, "available"]];
@@ -47,7 +47,7 @@ const pagination = ({ page, limit, count }) => {
 exports.search = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
   if (req.query.adult === "only" && !canViewAdult(req.sessionAccount)) {
-    throw new AppError("This section is only available with a +18 plan", 403);
+    throw new AppError("Not found", 404);
   }
 
   const { q, genres, type, status, year, season, min_score, order_by, sort } = req.query;
@@ -117,7 +117,7 @@ exports.anime = catchAsync(async (req, res) => {
   const [created] = await Anime.Anime.upsert(fromMal(detail), { returning: true });
 
   if (created.adult && !canViewAdult(req.sessionAccount)) {
-    throw new AppError("This title is only available with a +18 plan", 403);
+    throw new AppError("Anime not found", 404);
   }
 
   return res.status(200).send({ ...created.toJSON(), mal_id: created.malId, available: false });
@@ -130,7 +130,7 @@ exports.anime = catchAsync(async (req, res) => {
 const resolve = async (entries) => {
   const local = await Anime.Anime.findAll({
     where: { malId: entries.map((entry) => entry.id), visible: true },
-    attributes: cards(["adult"]),
+    attributes: cards(),
   });
 
   const byMal = new Map(local.map((row) => [row.malId, row]));

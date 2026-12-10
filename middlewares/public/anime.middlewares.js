@@ -4,10 +4,8 @@ const catchAsync = require("../../utils/catchAsync");
 const { isInteger } = require("../../utils/validators");
 const { canViewAdult } = require("../../utils/roles");
 
-// El +18 es una biblioteca aparte: sin el rol adecuado ni la ficha se sirve.
-const ADULT_ONLY = "This title is only available with a +18 plan";
-
-exports.ADULT_ONLY = ADULT_ONLY;
+// El +18 es una biblioteca aparte: sin el rol adecuado se responde como si el titulo no
+// existiera (404, no 403), para no revelar siquiera que esa biblioteca esta ahi.
 
 // Resuelve :malId contra el espejo local. Que no este no es error: puede ser
 // una entrada nueva de MAL o que el backfill aun no haya llegado ahi, y el
@@ -26,7 +24,7 @@ exports.anime = catchAsync(async (req, _, next) => {
   });
 
   if (req.anime?.adult && !canViewAdult(req.sessionAccount)) {
-    return next(new AppError(ADULT_ONLY, 403));
+    return next(new AppError(`Anime not found`, 404));
   }
 
   // Reproducible = tiene al menos un episodio visible con una fuente activa.
