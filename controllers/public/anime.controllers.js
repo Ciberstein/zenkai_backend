@@ -173,7 +173,8 @@ exports.characters = catchAsync(async (req, res) => {
 //
 // Sin `page` devuelve la lista entera (la usan el reproductor y los botones de anterior/siguiente).
 // Con `page` (y `limit`, `sort=desc` para los mas nuevos primero) devuelve una pagina:
-// `{ data, pagination, first }`, donde `first` es el numero del primer episodio de la serie.
+// `{ data, pagination, first, fillers }`, donde `first` es el numero del primer episodio de la serie
+// y `fillers` cuantos son de relleno. Con `filler=hide` la pagina (y `first`) no los incluye.
 exports.episodes = catchAsync(async (req, res) => {
   const where = { animeId: req.anime.id, visible: true };
   const attributes = ["id", "number", "title", "thumbnail", "duration", "filler", "recap", "aired"];
@@ -185,13 +186,15 @@ exports.episodes = catchAsync(async (req, res) => {
 
   if (paged) {
     const { page, limit, offset } = paginate(req.query);
-    const [{ count, rows }, first] = await Promise.all([
-      Anime.Episode.findAndCountAll({ where, attributes, order: [["number", direction]], limit, offset }),
-      Anime.Episode.min("number", { where }),
+    const shown = req.query.filler === "hide" ? { ...where, filler: { [Op.not]: true } } : where;
+    const [{ count, rows }, first, fillers] = await Promise.all([
+      Anime.Episode.findAndCountAll({ where: shown, attributes, order: [["number", direction]], limit, offset }),
+      Anime.Episode.min("number", { where: shown }),
+      Anime.Episode.count({ where: { ...where, filler: true } }),
     ]);
 
     episodes = rows;
-    extra = { pagination: pagination({ page, limit, count }), first: first ?? null };
+    extra = { pagination: pagination({ page, limit, count }), first: first ?? null, fillers };
   } else {
     episodes = await Anime.Episode.findAll({ where, attributes, order: [["number", "ASC"]] });
   }
