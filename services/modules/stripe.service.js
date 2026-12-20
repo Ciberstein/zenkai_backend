@@ -1,6 +1,8 @@
 const Stripe = require("stripe");
 const Billing = require("../../models/billing.models");
 const LOG_ACTIONS = require("../../utils/log.actions");
+const entitlements = require("./entitlements.service");
+const billingMail = require("./billing.mail");
 
 let client = null;
 
@@ -69,8 +71,23 @@ const sync = async (sub) => {
     stripeSubscriptionId: sub.id,
   };
 
+  // Que ha cambiado respecto a lo que habia, para avisar solo una vez por cada cambio.
+  const before = row && { status: row.status, cancel: row.cancelAtPeriodEnd, source: row.source, grants: entitlements.grants({ ...row.dataValues, plan }) };
+
   if (row) await row.update(values);
   else await Billing.Subscription.create({ accountId, ...values });
+
+  const notice = (() => {
+    if (status === "canceled") return before?.status !== "canceled" ? "ended" : null;
+    if (status === "past_due") return before?.status !== "past_due" ? "pastDue" : null;
+    if (status === "active" || status === "trialing") {
+      if (!before || before.source !== "stripe" || !before.grants || ["canceled", "expired"].includes(before.status)) return "started";
+      if (values.cancelAtPeriodEnd && !before.cancel) return "canceling";
+    }
+    return null;
+  })();
+
+  if (notice) billingMail.notify(notice, { accountId, plan: plan.name, until: end });
 
   return { accountId, status, plan: plan.code };
 };

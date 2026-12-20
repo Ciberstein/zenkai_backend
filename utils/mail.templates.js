@@ -77,4 +77,49 @@ Ver ahora: ${url}
   ),
 });
 
-module.exports = { verification, recovery, available };
+// ─── Suscripcion ──────────────────────────────────────────────────────────────
+
+const FOOT = "Recibes este correo porque tienes una suscripción en Zenkai.";
+
+const button = (url, label) => `<p style="margin:24px 0 0;text-align:center;">
+       <a href="${escape(url)}" style="display:inline-block;background:${ACCENT};color:${INK};font:700 15px Arial,sans-serif;text-decoration:none;padding:12px 24px;">${escape(label)}</a>
+     </p>`;
+
+const day = (date) => new Date(date).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
+
+// Un correo por cada momento de la vida de la suscripcion. `url` lleva a Ajustes > Suscripcion.
+const subscription = {
+  started: ({ username, plan, url }) => ({
+    subject: `Ya tienes ${plan} en Zenkai`,
+    text: `Hola ${username},\n\nTu suscripción ${plan} está activa. Gracias por apoyar Zenkai.\n\nGestionarla: ${url}\n`,
+    html: shell(`Tu suscripción ${plan} está activa`,
+      `<p style="margin:0 0 8px;">Hola <strong>${escape(username)}</strong>,</p>
+       <p style="margin:0;">Tu suscripción <strong>${escape(plan)}</strong> está activa. Gracias por apoyar Zenkai.</p>${button(url, "Ver mi suscripción")}`, FOOT),
+  }),
+
+  pastDue: ({ username, plan, days, url }) => ({
+    subject: `No hemos podido cobrar tu suscripción ${plan}`,
+    text: `Hola ${username},\n\nNo hemos podido cobrar tu suscripción ${plan}. Mantendrás tus ventajas ${days} días más mientras reintentamos el cobro.\n\nActualiza tu método de pago: ${url}\n`,
+    html: shell(`No hemos podido cobrar tu suscripción ${plan}`,
+      `<p style="margin:0 0 8px;">Hola <strong>${escape(username)}</strong>,</p>
+       <p style="margin:0;">No hemos podido cobrar tu suscripción <strong>${escape(plan)}</strong>. Mantendrás tus ventajas <strong>${days} días</strong> más mientras reintentamos el cobro. Para evitar que se pierdan, actualiza tu método de pago.</p>${button(url, "Actualizar método de pago")}`, FOOT),
+  }),
+
+  canceling: ({ username, plan, until, url }) => ({
+    subject: `Tu suscripción ${plan} no se renovará`,
+    text: `Hola ${username},\n\nHas cancelado tu suscripción ${plan}. Conservas las ventajas hasta el ${day(until)}; después no se te volverá a cobrar.\n\nSi cambias de idea, puedes reanudarla antes de esa fecha: ${url}\n`,
+    html: shell(`Tu suscripción ${plan} no se renovará`,
+      `<p style="margin:0 0 8px;">Hola <strong>${escape(username)}</strong>,</p>
+       <p style="margin:0;">Has cancelado tu suscripción <strong>${escape(plan)}</strong>. Conservas las ventajas hasta el <strong>${escape(day(until))}</strong>; después no se te volverá a cobrar. Si cambias de idea, puedes reanudarla antes de esa fecha.</p>${button(url, "Reanudar suscripción")}`, FOOT),
+  }),
+
+  ended: ({ username, plan, url }) => ({
+    subject: `Tu suscripción ${plan} ha terminado`,
+    text: `Hola ${username},\n\nTu suscripción ${plan} ha terminado y tu cuenta vuelve al plan gratuito.\n\nPuedes volver a suscribirte cuando quieras: ${url}\n`,
+    html: shell(`Tu suscripción ${plan} ha terminado`,
+      `<p style="margin:0 0 8px;">Hola <strong>${escape(username)}</strong>,</p>
+       <p style="margin:0;">Tu suscripción <strong>${escape(plan)}</strong> ha terminado y tu cuenta vuelve al plan gratuito. Puedes volver a suscribirte cuando quieras.</p>${button(url, "Ver planes")}`, FOOT),
+  }),
+};
+
+module.exports = { verification, recovery, available, subscription };

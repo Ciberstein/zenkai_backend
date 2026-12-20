@@ -5,6 +5,7 @@ const redis = require("../services/modules/redis.service");
 const catalog = require("./handlers/catalog.handler");
 const demo = require("./handlers/demo.handler");
 const library = require("./handlers/library.handler");
+const billing = require("./handlers/billing.handler");
 const demoService = require("../services/modules/demo.service");
 const syslog = require("../utils/syslog.util");
 
@@ -73,6 +74,16 @@ const JOBS = [
     handler: library.notify,
     when: library.pending,
     ttl: 900,
+  },
+  {
+    name: 'billing:expire',
+    label: 'Suscripciones vencidas',
+    description: 'Caduca los planes concedidos a mano cuyo plazo terminó y los avisa por correo; para los de Stripe, vuelve a leer su estado en Stripe por si se perdió un aviso. Solo actúa cuando hay algo vencido.',
+    schedule: 'Cada hora, minuto 10',
+    expression: '10 * * * *',
+    handler: billing.expire,
+    when: billing.pending,
+    ttl: 600,
   },
   // Corre cada hora y solo actua cuando toca: asi el intervalo es cualquier numero de horas y,
   // tras un apagon, se pone al dia en la siguiente hora en vez de esperar al proximo ciclo.
