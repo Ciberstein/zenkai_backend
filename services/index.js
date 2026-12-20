@@ -4,6 +4,7 @@ const services = {
   catalog: require("./modules/catalog.service"),
   redis: require("./modules/redis.service"),
   auth: require("./modules/auth.service"),
+  trust: require("./modules/trust.service"),
   pairing: require("./modules/pairing.service"),
   mail: require("./modules/mail.service"),
   cloudinary: require("./modules/cloudinary.service"),

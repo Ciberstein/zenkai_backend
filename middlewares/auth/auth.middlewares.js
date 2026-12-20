@@ -5,14 +5,19 @@ const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
 const { verifyJWT } = require("../../utils/jwt");
 
+// Devuelve la cuenta dueña del token, o null si la sesion del token ya se cerro.
 const load = async (token) => {
-  const { id } = verifyJWT(token);
+  const { id, sid } = verifyJWT(token);
 
-  return await Accounts.Account.findOne({
+  if (!(await services.auth.alive(id, sid))) return { account: null, sid };
+
+  const account = await Accounts.Account.findOne({
     where: { id },
     attributes: ["id", "email", "username", "authority", "status", "verified"],
     include: [{ model: Profile.Profiles, as: "profile" }],
   });
+
+  return { account, sid };
 };
 
 // Hard gate: everything under /me and /admin goes through here.
@@ -23,10 +28,10 @@ exports.protect = catchAsync(async (req, _, next) => {
     return next(new AppError(`You are not logged in`, 401));
   }
 
-  const account = await load(token);
+  const { account, sid } = await load(token);
 
   if (!account) {
-    return next(new AppError(`The owner of this session no longer exists`, 401));
+    return next(new AppError(`The owner of this session no longer exists or it was closed`, 401));
   }
 
   // 503 is what the frontend axios interceptor treats as "force logout"
@@ -36,6 +41,7 @@ exports.protect = catchAsync(async (req, _, next) => {
   }
 
   req.sessionAccount = account;
+  req.sessionFamily = sid ?? null;
 
   next();
 });
@@ -48,8 +54,12 @@ exports.optional = catchAsync(async (req, _, next) => {
   if (!token) return next();
 
   try {
-    const account = await load(token);
-    if (account && account.status !== 'banned') req.sessionAccount = account;
+    const { account, sid } = await load(token);
+
+    if (account && account.status !== 'banned') {
+      req.sessionAccount = account;
+      req.sessionFamily = sid ?? null;
+    }
   } catch { /* an invalid token is simply treated as a guest */ }
 
   next();

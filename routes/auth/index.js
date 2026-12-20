@@ -1,5 +1,6 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
+const jwt = require("jsonwebtoken");
 
 // CONTROLLERS
 const controllers = {
@@ -59,6 +60,23 @@ router.post("/recovery/reset",
 router.post("/login",
   middlewares.login.validate,
   controllers.accounts.login,
+);
+
+// Frena el adivinado del codigo de 6 digitos del doble factor. Se limita por cuenta (la del reto) y
+// no por IP: tras el proxy muchas IP serian la misma y un usuario bloquearia a los demas.
+const twoFactorLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `2fa:${jwt.decode(req.body?.challenge)?.id ?? "anonymous"}`,
+  validate: { keyGeneratorIpFallback: false },
+  message: { status: "error", message: "Too many requests, try again in a few minutes" },
+});
+
+router.post("/login/2fa",
+  twoFactorLimiter,
+  controllers.accounts.loginTwoFactor,
 );
 
 // Vincular una TV: la TV pide un codigo y lo consulta; el celular (con sesion) lo autoriza.

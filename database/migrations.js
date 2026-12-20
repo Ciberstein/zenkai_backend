@@ -24,6 +24,16 @@ const COLUMNS = [
   { schema: "anime", table: "anime_anime", column: "adult", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "library", table: "library_watchlist", column: "notifyOnReady", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "library", table: "library_watchlist", column: "notifiedAt", type: "TIMESTAMP WITH TIME ZONE" },
+  // Doble factor y sesiones con dispositivo.
+  { schema: "accounts", table: "accounts_accounts", column: "twoFactorEnabled", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { schema: "accounts", table: "accounts_accounts", column: "twoFactorSecret", type: "TEXT" },
+  { schema: "accounts", table: "accounts_accounts", column: "twoFactorBackupCodes", type: "JSONB" },
+  { schema: "accounts", table: "accounts_sessions", column: "family", type: "UUID NOT NULL DEFAULT gen_random_uuid()" },
+  { schema: "accounts", table: "accounts_sessions", column: "startedAt", type: "TIMESTAMP WITH TIME ZONE" },
+  { schema: "accounts", table: "accounts_sessions", column: "browser", type: "VARCHAR(40)" },
+  { schema: "accounts", table: "accounts_sessions", column: "os", type: "VARCHAR(40)" },
+  { schema: "accounts", table: "accounts_sessions", column: "deviceType", type: "VARCHAR(10)" },
+  { schema: "accounts", table: "accounts_sessions", column: "location", type: "VARCHAR(120)" },
 ];
 
 const exists = async (schema, table) => {

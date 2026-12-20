@@ -53,8 +53,33 @@ const Account = db.define(
       allowNull: true,
       field: "lastLogin",
     },
+    twoFactorEnabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "twoFactorEnabled",
+    },
+    // Secreto TOTP cifrado (AES-256-GCM). Mientras twoFactorEnabled sea false es solo un alta pendiente.
+    twoFactorSecret: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      field: "twoFactorSecret",
+    },
+    // Huellas sha256 de los codigos de respaldo que aun no se han usado.
+    twoFactorBackupCodes: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+      field: "twoFactorBackupCodes",
+    },
   },
-  { tableName: "accounts_accounts", schema: "accounts" }
+  {
+    tableName: "accounts_accounts",
+    schema: "accounts",
+    // El secreto y los codigos de respaldo nunca salen en consultas normales; se piden con .unscoped().
+    defaultScope: {
+      attributes: { exclude: ["twoFactorSecret", "twoFactorBackupCodes"] },
+    },
+  }
 );
 
 const Session = db.define(
@@ -92,8 +117,40 @@ const Session = db.define(
       allowNull: false,
       field: "expiresAt",
     },
+    // Una sesion es una "familia" de tokens de refresco: cada renovacion crea una fila nueva con la
+    // misma familia. Es lo que se lista y se cierra, y va dentro del token de acceso (`sid`).
+    family: {
+      type: DataTypes.UUID,
+      allowNull: false,
+      defaultValue: DataTypes.UUIDV4,
+      field: "family",
+    },
+    startedAt: { type: DataTypes.DATE, allowNull: true, field: "startedAt" },
+    browser: { type: DataTypes.STRING(40), allowNull: true, field: "browser" },
+    os: { type: DataTypes.STRING(40), allowNull: true, field: "os" },
+    deviceType: { type: DataTypes.STRING(10), allowNull: true, field: "deviceType" },
+    location: { type: DataTypes.STRING(120), allowNull: true, field: "location" },
   },
   { tableName: "accounts_sessions", schema: "accounts" }
+);
+
+// Dispositivos que se saltan el segundo factor. El navegador guarda el token en una cookie y aqui
+// solo queda su huella.
+const TrustedDevice = db.define(
+  "accounts_trusted_devices",
+  {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4, allowNull: false, field: "id" },
+    accountId: { type: DataTypes.INTEGER, allowNull: false, field: "accountId" },
+    tokenHash: { type: DataTypes.STRING(64), allowNull: false, field: "tokenHash" },
+    browser: { type: DataTypes.STRING(40), allowNull: true, field: "browser" },
+    os: { type: DataTypes.STRING(40), allowNull: true, field: "os" },
+    deviceType: { type: DataTypes.STRING(10), allowNull: true, field: "deviceType" },
+    ip: { type: DataTypes.STRING(64), allowNull: true, field: "ip" },
+    location: { type: DataTypes.STRING(120), allowNull: true, field: "location" },
+    lastUsedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW, field: "lastUsedAt" },
+    expiresAt: { type: DataTypes.DATE, allowNull: false, field: "expiresAt" },
+  },
+  { tableName: "accounts_trusted_devices", schema: "accounts" }
 );
 
 // Codigo de un solo uso enviado por correo (verificar el correo al crear la cuenta; `purpose`
@@ -160,4 +217,4 @@ const Demo = db.define(
   { tableName: "accounts_demo", schema: "accounts" }
 );
 
-module.exports = { Account, Session, Code, Role, Demo };
+module.exports = { Account, Session, TrustedDevice, Code, Role, Demo };

@@ -6,6 +6,7 @@ const AppError = require("../../utils/appError");
 const LOG_ACTIONS = require("../../utils/log.actions");
 const { hash } = require("../../utils/hash.util");
 const { verifyJWT } = require("../../utils/jwt");
+const twoFactor = require("../../utils/twoFactor");
 const { Op } = require("sequelize");
 
 // Segundos hasta poder pedir otro codigo. Constante a proposito: si dependiera de que la cuenta
@@ -107,6 +108,7 @@ exports.reset = catchAsync(async (req, res) => {
   await services.verification.check(account, code, 'recovery');
   await account.update({ password: await hash(password), verified: true });
   await Accounts.Session.destroy({ where: { accountId: account.id } });
+  await Accounts.TrustedDevice.destroy({ where: { accountId: account.id } });
 
   services.logger.write({
     actorId: account.id,
@@ -117,9 +119,8 @@ exports.reset = catchAsync(async (req, res) => {
   return res.status(200).send({ message: "Password updated, please login" });
 });
 
-exports.login = catchAsync(async (req, res) => {
-  const { account } = req;
-
+// Abre la sesion de un login ya comprobado (contrasena y, si hace falta, segundo factor).
+const open = async (req, res, account) => {
   await account.update({ lastLogin: new Date() });
 
   await services.auth.issue(res, account, meta(req));
@@ -137,6 +138,60 @@ exports.login = catchAsync(async (req, res) => {
     authority: account.authority,
     profile: account.profile,
   });
+};
+
+exports.login = catchAsync(async (req, res) => {
+  const { account } = req;
+
+  // Con el doble factor activo la contrasena no basta, salvo en un dispositivo de confianza.
+  // Se responde con un reto de 5 minutos que solo sirve para canjearlo por el codigo (no es una sesion).
+  if (account.twoFactorEnabled && !(await services.trust.isTrusted(req, account.id))) {
+    return res.status(202).send({ twoFactor: true, challenge: twoFactor.signChallenge(account.id) });
+  }
+
+  return open(req, res, account);
+});
+
+// Valida un codigo de la app autenticadora o, si no son 6 digitos, uno de respaldo (se gasta).
+const checkSecondFactor = async (account, code) => {
+  const value = String(code ?? "").trim();
+  if (!account.twoFactorSecret) return false;
+
+  if (/^\d{6}$/.test(value)) return twoFactor.verifyTotp(twoFactor.decryptSecret(account.twoFactorSecret), value);
+
+  const remaining = twoFactor.consumeBackupCode(account.twoFactorBackupCodes, value);
+  if (!remaining) return false;
+
+  await account.update({ twoFactorBackupCodes: remaining });
+  return true;
+};
+
+exports.checkSecondFactor = checkSecondFactor;
+
+// Segundo paso del login: el reto de la contrasena mas el codigo abren la sesion. Con `trustDevice`
+// el navegador queda como de confianza y no vuelve a pedirlo.
+exports.loginTwoFactor = catchAsync(async (req, res, next) => {
+  const { challenge, code, trustDevice } = req.body ?? {};
+
+  let decoded;
+  try {
+    decoded = twoFactor.verifyChallenge(challenge);
+  } catch {
+    return next(new AppError(`The verification expired, please login again`, 401));
+  }
+
+  const account = await Accounts.Account.unscoped().findOne({
+    where: { id: decoded.id, status: "active", twoFactorEnabled: true },
+    include: [{ model: Profile.Profiles, as: "profile" }],
+  });
+
+  if (!account || !(await checkSecondFactor(account, code))) {
+    return next(new AppError(`Incorrect code`, 401));
+  }
+
+  if (trustDevice === true) await services.trust.trust(req, res, account.id);
+
+  return open(req, res, account);
 });
 
 exports.logout = catchAsync(async (req, res) => {
@@ -178,7 +233,7 @@ exports.refresh = catchAsync(async (req, res, next) => {
   if (session.expiresAt > graceEnd) await session.update({ expiresAt: graceEnd });
 
   await Accounts.Session.destroy({ where: { accountId: account.id, expiresAt: { [Op.lt]: new Date() } } });
-  await services.auth.issue(res, account, meta(req));
+  await services.auth.issue(res, account, { ...meta(req), family: session.family, startedAt: session.startedAt ?? session.createdAt });
 
   return res.status(200).send({ message: "Session refreshed" });
 });

@@ -100,6 +100,11 @@ const rebuild = async () => {
       status: "active",
       verified: true,
       lastLogin: null,
+      // Si alguien activo el doble factor en la cuenta publica, el reinicio lo quita: la contrasena
+      // se muestra en el login y no puede quedar un segundo factor ajeno.
+      twoFactorEnabled: false,
+      twoFactorSecret: null,
+      twoFactorBackupCodes: null,
     };
 
     if (account) await account.update(fields, { transaction });
@@ -110,6 +115,7 @@ const rebuild = async () => {
     // Lo que dejo quien la uso: sesiones, biblioteca, historial, votos y comentarios.
     await Promise.all([
       Accounts.Session.destroy({ where, transaction }),
+      Accounts.TrustedDevice.destroy({ where, transaction }),
       Accounts.Code.destroy({ where, transaction }),
       Library.Watchlist.destroy({ where, transaction }),
       Library.Favorite.destroy({ where, transaction }),
