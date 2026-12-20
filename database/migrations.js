@@ -1,5 +1,6 @@
 const { db } = require("./config");
 const syslog = require("../utils/syslog.util");
+const { describe } = require("../utils/device.util");
 
 // `db.sync({ alter: false })` never adds columns to an existing table, so any
 // column introduced after a table already shipped goes here. Each entry is
@@ -59,6 +60,7 @@ const ensureColumns = async () => {
     }
   }
 
+  await backfillSessions();
   await markAdult();
 
   syslog.ok('MIGRATIONS STATUS', 'READY');
@@ -82,6 +84,36 @@ const markAdult = async () => {
     `);
   } catch (err) {
     syslog.fail('Migrations', `adult backfill: ${err.message}`);
+  }
+};
+
+// Antes de existir las familias cada renovacion dejaba una fila viva 30 dias, y al añadir la columna
+// `family` cada una recibio un UUID propio: el listado mostraba una "sesion" por renovacion y sin
+// navegador ni sistema. Se agrupan las filas antiguas (sin `startedAt`) por cuenta y User-Agent, que
+// es lo que identifica un dispositivo, y se rellenan sus datos. Tocar `startedAt` las deja fuera de
+// la siguiente pasada, asi que es idempotente.
+const backfillSessions = async () => {
+  try {
+    if (!(await exists("accounts", "accounts_sessions"))) return;
+
+    const [agents] = await db.query(
+      `SELECT DISTINCT "agent" FROM "accounts"."accounts_sessions" WHERE "startedAt" IS NULL;`
+    );
+
+    for (const { agent } of agents) {
+      const { browser, os, deviceType } = describe({ agent });
+
+      await db.query(
+        `UPDATE "accounts"."accounts_sessions"
+            SET "family" = md5("accountId"::text || COALESCE("agent", ''))::uuid,
+                "browser" = :browser, "os" = :os, "deviceType" = :deviceType,
+                "startedAt" = "createdAt"
+          WHERE "startedAt" IS NULL AND "agent" IS NOT DISTINCT FROM :agent;`,
+        { replacements: { browser, os, deviceType, agent } }
+      );
+    }
+  } catch (err) {
+    syslog.fail('Migrations', `sessions backfill: ${err.message}`);
   }
 };
 
