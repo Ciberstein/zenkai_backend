@@ -14,6 +14,8 @@ const LOG_ACTIONS = {
   SUBSCRIPTION_REVOKE: "subscription:revoke",
   SUBSCRIPTION_SYNC: "subscription:sync",
   PLAN_PRICE: "plan:price",
+  COUPON_CREATE: "coupon:create",
+  COUPON_DEACTIVATE: "coupon:deactivate",
   ANIME_SYNC: "anime:sync",
   ANIME_UPDATE: "anime:update",
   EPISODE_CREATE: "episode:create",
