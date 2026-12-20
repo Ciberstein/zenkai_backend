@@ -68,6 +68,23 @@ exports.state = catchAsync(async (req, res) => {
   return res.status(200).send({ tracked: Boolean(entry), status: entry?.status ?? null, favorited: Boolean(favorite) });
 });
 
+// Solo los malId de lo que ya esta en la lista y en favoritos: con esto las tarjetas de
+// cualquier pagina saben su estado sin pedir uno por tarjeta.
+exports.ids = catchAsync(async (req, res) => {
+  const where = { accountId: req.sessionAccount.id };
+  const include = [{ model: Anime.Anime, as: "anime", attributes: ["malId"], required: true }];
+
+  const [watchlist, favorites] = await Promise.all([
+    Library.Watchlist.findAll({ where, attributes: ["id"], include }),
+    Library.Favorite.findAll({ where, attributes: ["id"], include }),
+  ]);
+
+  return res.status(200).send({
+    watchlist: watchlist.map((entry) => entry.anime.malId),
+    favorites: favorites.map((entry) => entry.anime.malId),
+  });
+});
+
 exports.favorites = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
 
