@@ -7,6 +7,7 @@
     "test": "start",
     "start": "nodemon server.js",
     "sync:catalog": "node scripts/sync.catalog.js",
+    "stripe:setup": "node scripts/stripe.setup.js",
     "sync:episodes": "node scripts/sync.episodes.js",
     "publish:episode": "node scripts/publish.episode.js",
     "publish:folder": "node scripts/publish.folder.js",
@@ -42,6 +43,7 @@
     "resend": "^4.8.0",
     "sequelize": "^6.37.7",
     "socket.io": "^4.8.4",
+    "stripe": "^23.4.0",
     "ua-parser-js": "^2.0.9"
   }
 }
