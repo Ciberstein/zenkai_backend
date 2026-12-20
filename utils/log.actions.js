@@ -10,6 +10,8 @@ const LOG_ACTIONS = {
   ACCOUNT_2FA_ENABLE: "account:2fa_enable",
   ACCOUNT_2FA_DISABLE: "account:2fa_disable",
   SESSION_REVOKE: "session:revoke",
+  SUBSCRIPTION_GRANT: "subscription:grant",
+  SUBSCRIPTION_REVOKE: "subscription:revoke",
   ANIME_SYNC: "anime:sync",
   ANIME_UPDATE: "anime:update",
   EPISODE_CREATE: "episode:create",

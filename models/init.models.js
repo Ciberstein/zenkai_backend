@@ -3,6 +3,7 @@ const Profile = require("./profile.models");
 const Anime = require("./anime.models");
 const Library = require("./library.models");
 const App = require("./app.models");
+const Billing = require("./billing.models");
 
 const init = () => {
 
@@ -61,6 +62,25 @@ const init = () => {
   Accounts.Session.belongsTo(Accounts.Account, {
     foreignKey: 'accountId',
     as: 'account',
+  });
+
+  Accounts.Account.hasOne(Billing.Subscription, {
+    onDelete: 'CASCADE',
+    foreignKey: 'accountId',
+    as: 'subscription',
+  });
+  Billing.Subscription.belongsTo(Accounts.Account, {
+    foreignKey: 'accountId',
+    as: 'account',
+  });
+
+  Billing.Plan.hasMany(Billing.Subscription, {
+    foreignKey: 'planId',
+    as: 'subscriptions',
+  });
+  Billing.Subscription.belongsTo(Billing.Plan, {
+    foreignKey: 'planId',
+    as: 'plan',
   });
 
   Accounts.Account.hasMany(Accounts.Code, {

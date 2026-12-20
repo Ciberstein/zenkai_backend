@@ -3,6 +3,7 @@ const express = require("express");
 // CONTROLLERS
 const controllers = {
   accounts: require("../../controllers/admin/accounts.controllers"),
+  subscriptions: require("../../controllers/admin/subscriptions.controllers"),
 };
 
 // MIDDLEWARES
@@ -24,6 +25,21 @@ router.get("/roles",
 router.get("/:id/library",
   middlewares.accounts.account,
   controllers.accounts.library,
+);
+
+router.get("/:id/subscription",
+  middlewares.accounts.account,
+  controllers.subscriptions.get,
+);
+
+router.put("/:id/subscription",
+  middlewares.accounts.account,
+  controllers.subscriptions.grant,
+);
+
+router.delete("/:id/subscription",
+  middlewares.accounts.account,
+  controllers.subscriptions.revoke,
 );
 
 router.get("/:id",

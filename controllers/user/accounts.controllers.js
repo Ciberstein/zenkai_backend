@@ -1,5 +1,6 @@
 const Accounts = require("../../models/accounts.models");
 const Profile = require("../../models/profile.models");
+const Billing = require("../../models/billing.models");
 const services = require("../../services");
 const catchAsync = require("../../utils/catchAsync");
 const LOG_ACTIONS = require("../../utils/log.actions");
@@ -9,10 +10,22 @@ exports.account = catchAsync(async (req, res) => {
   const account = await Accounts.Account.findOne({
     where: { id: req.sessionAccount.id },
     attributes: ["id", "email", "username", "authority", "status", "verified", "lastLogin", "createdAt", "twoFactorEnabled"],
-    include: [{ model: Profile.Profiles, as: "profile" }],
+    include: [
+      { model: Profile.Profiles, as: "profile" },
+      { model: Billing.Subscription, as: "subscription", include: [{ model: Billing.Plan, as: "plan" }] },
+    ],
   });
 
-  return res.status(200).send(account);
+  // `authority` sale ya como rol efectivo (el de la cuenta o el del plan vigente), y con el las
+  // capacidades concretas: el frontend decide con ellas, no comparando roles.
+  const authority = services.entitlements.effectiveAuthority(account, account.subscription);
+
+  return res.status(200).send({
+    ...account.toJSON(),
+    authority,
+    subscription: services.entitlements.summary(account.subscription),
+    entitlements: services.entitlements.forAuthority(authority),
+  });
 });
 
 exports.password = catchAsync(async (req, res) => {

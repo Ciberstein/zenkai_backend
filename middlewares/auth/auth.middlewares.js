@@ -1,5 +1,6 @@
 const Accounts = require("../../models/accounts.models");
 const Profile = require("../../models/profile.models");
+const Billing = require("../../models/billing.models");
 const services = require("../../services");
 const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
@@ -14,8 +15,17 @@ const load = async (token) => {
   const account = await Accounts.Account.findOne({
     where: { id },
     attributes: ["id", "email", "username", "authority", "status", "verified"],
-    include: [{ model: Profile.Profiles, as: "profile" }],
+    include: [
+      { model: Profile.Profiles, as: "profile" },
+      { model: Billing.Subscription, as: "subscription", include: [{ model: Billing.Plan, as: "plan" }] },
+    ],
   });
+
+  if (account) {
+    // El rol efectivo (el de la cuenta o el del plan vigente, el mayor) se escribe directamente en
+    // los datos y no con set(): asi no queda marcado como cambio ni se guarda en la base por error.
+    account.dataValues.authority = services.entitlements.effectiveAuthority(account, account.subscription);
+  }
 
   return { account, sid };
 };

@@ -6,6 +6,7 @@ const SCHEMAS = [
   "anime",
   "library",
   "app",
+  "billing",
 ];
 
 const createSchemas = async () => {
