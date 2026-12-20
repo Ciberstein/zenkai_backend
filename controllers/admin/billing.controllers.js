@@ -173,3 +173,71 @@ exports.deactivateCoupon = catchAsync(async (req, res) => {
 
   return res.status(200).send({ id: promo.id, active: promo.active });
 });
+
+// ─── Estadisticas ─────────────────────────────────────────────────────────────
+
+const MONTHS = 6;
+const DAY = 86_400_000;
+
+// Primer dia (UTC) de cada uno de los ultimos N meses, el actual incluido, como "YYYY-MM-01".
+const lastMonths = (count) => {
+  const now = new Date();
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1 - i), 1));
+    return d.toISOString().slice(0, 10);
+  });
+};
+
+const monthKey = (date) => new Date(date).toISOString().slice(0, 7) + "-01";
+
+const tally = (rows, pick) => {
+  const out = {};
+  for (const row of rows) out[pick(row)] = (out[pick(row)] ?? 0) + 1;
+  return out;
+};
+
+// Resumen de la base de suscriptores: cuantos hay y de que tipo, ingreso recurrente, altas y bajas
+// recientes y evolucion mensual. Se calcula sobre la tabla (una fila por cuenta), sin tocar Stripe.
+exports.stats = catchAsync(async (_, res) => {
+  const now = Date.now();
+  const since = new Date(now - 30 * DAY);
+  const months = lastMonths(MONTHS);
+  const from = new Date(`${months[0]}T00:00:00Z`);
+
+  const [rows, accounts, mrr] = await Promise.all([
+    Billing.Subscription.findAll({ include: [{ model: Billing.Plan, as: "plan" }] }),
+    Accounts.Account.count(),
+    recurring(),
+  ]);
+
+  const live = rows.filter((row) => services.entitlements.grants(row));
+  const paying = live.filter((row) => row.source === "stripe");
+
+  const created = rows.filter((row) => new Date(row.createdAt) >= from);
+  const ended = rows.filter((row) => row.canceledAt && new Date(row.canceledAt) >= from);
+
+  const newMonth = tally(created, (row) => monthKey(row.createdAt));
+  const endedMonth = tally(ended, (row) => monthKey(row.canceledAt));
+
+  const new30 = rows.filter((row) => new Date(row.createdAt) >= since).length;
+  const lost30 = rows.filter((row) => row.canceledAt && new Date(row.canceledAt) >= since).length;
+
+  return res.status(200).send({
+    live: live.length,
+    paying: paying.length,
+    manual: live.length - paying.length,
+    conversion: accounts ? Number(((live.length / accounts) * 100).toFixed(2)) : 0,
+    mrr,
+    arr: Object.fromEntries(Object.entries(mrr).map(([currency, cents]) => [currency, cents * 12])),
+    new30,
+    lost30,
+    // Bajas de los ultimos 30 dias sobre quienes habia al empezar (los de ahora mas los que se fueron).
+    churn: live.length + lost30 ? Number(((lost30 / (live.length + lost30)) * 100).toFixed(1)) : 0,
+    pastDue: rows.filter((row) => row.status === "past_due").length,
+    ending: live.filter((row) => row.cancelAtPeriodEnd).length,
+    renewing7: paying.filter((row) => !row.cancelAtPeriodEnd && new Date(row.currentPeriodEnd).getTime() - now <= 7 * DAY).length,
+    byPlan: tally(live, (row) => row.plan?.name ?? "—"),
+    byInterval: tally(live, (row) => row.interval),
+    series: months.map((day) => ({ day, created: newMonth[day] ?? 0, ended: endedMonth[day] ?? 0 })),
+  });
+});
