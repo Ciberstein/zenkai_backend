@@ -119,4 +119,39 @@ const claim = async (event) => {
 
 const release = (event) => Billing.WebhookEvent.destroy({ where: { id: event.id } });
 
-module.exports = { stripe, sync, handle, claim, release, LOG_ACTIONS };
+// Deja el precio de un plan e intervalo en `cents`. Stripe no deja editar un precio: se crea uno nuevo,
+// se le pasa la lookup_key y se archiva el anterior (las suscripciones que ya lo usan siguen cobrandose
+// a ese importe; solo las nuevas usan el nuevo). Devuelve el id del precio vigente.
+const setPrice = async ({ plan, interval, cents, currency }) => {
+  const api = stripe();
+  const lookup = `zenkai_${plan.code}_${interval}`;
+  const other = `zenkai_${plan.code}_${interval === "month" ? "year" : "month"}`;
+  const oldId = interval === "year" ? plan.stripeYearlyPriceId : plan.stripeMonthlyPriceId;
+
+  const [existing] = (await api.prices.list({ lookup_keys: [lookup], active: true, limit: 1 })).data;
+  if (existing && existing.unit_amount === cents && existing.currency === currency) return existing.id;
+
+  // El producto se comparte entre mensual y anual: se reutiliza el que ya tenga alguno de los dos.
+  const [sibling] = existing ? [] : (await api.prices.list({ lookup_keys: [other], limit: 1 })).data;
+  const product = existing?.product ?? sibling?.product ?? (await api.products.create({
+    name: `ZENKAI ${plan.name}`,
+    metadata: { plan: plan.code },
+  })).id;
+
+  const price = await api.prices.create({
+    product: idOf(product),
+    currency,
+    unit_amount: cents,
+    recurring: { interval },
+    lookup_key: lookup,
+    transfer_lookup_key: true,
+    metadata: { plan: plan.code, interval },
+  });
+
+  const previous = existing?.id ?? oldId;
+  if (previous && previous !== price.id) await api.prices.update(previous, { active: false }).catch(() => {});
+
+  return price.id;
+};
+
+module.exports = { stripe, sync, handle, claim, release, setPrice, LOG_ACTIONS };

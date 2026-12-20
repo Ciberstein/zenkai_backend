@@ -9,6 +9,7 @@ const routes = {
   jobs: require("./jobs.routes"),
   stats: require("./stats.routes"),
   comments: require("./comments.routes"),
+  plans: require("./plans.routes"),
 };
 
 // MIDDLEWARES
@@ -29,5 +30,6 @@ router.use("/stats", routes.stats);
 router.use("/app", restrictTo(ROLES.ADMIN), routes.app);
 router.use("/accounts", restrictTo(ROLES.ADMIN), routes.accounts);
 router.use("/jobs", restrictTo(ROLES.ADMIN), routes.jobs);
+router.use("/plans", restrictTo(ROLES.ADMIN), routes.plans);
 
 module.exports = router;

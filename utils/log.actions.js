@@ -13,6 +13,7 @@ const LOG_ACTIONS = {
   SUBSCRIPTION_GRANT: "subscription:grant",
   SUBSCRIPTION_REVOKE: "subscription:revoke",
   SUBSCRIPTION_SYNC: "subscription:sync",
+  PLAN_PRICE: "plan:price",
   ANIME_SYNC: "anime:sync",
   ANIME_UPDATE: "anime:update",
   EPISODE_CREATE: "episode:create",
