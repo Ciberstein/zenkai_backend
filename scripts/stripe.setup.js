@@ -104,6 +104,13 @@ const run = async () => {
   await db.authenticate();
   init();
 
+  // Igual que el arranque del servidor: si la base aun no tiene el esquema de facturacion o los
+  // planes (backend sin desplegar con este codigo), se crean aqui.
+  await require("../database/schemas").createSchemas();
+  await require("../database/migrations").ensureColumns();
+  await db.sync({ force: false });
+  await require("../seeders/plan.seeders").plan_seeder();
+
   for (const plan of PLANS) {
     const month = result[`${plan.code}:month`];
     const year = result[`${plan.code}:year`];
