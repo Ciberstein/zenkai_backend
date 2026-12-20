@@ -49,4 +49,15 @@ const Subscription = db.define(
   { tableName: "billing_subscriptions", schema: "billing" }
 );
 
-module.exports = { Plan, Subscription };
+// Eventos de Stripe ya procesados. Stripe reintenta y puede repetir un evento: el id unico
+// (evt_...) hace que el segundo intento no vuelva a aplicarse.
+const WebhookEvent = db.define(
+  "billing_webhook_events",
+  {
+    id: { type: DataTypes.STRING, primaryKey: true, allowNull: false, field: "id" },
+    type: { type: DataTypes.STRING(80), allowNull: false, field: "type" },
+  },
+  { tableName: "billing_webhook_events", schema: "billing" }
+);
+
+module.exports = { Plan, Subscription, WebhookEvent };

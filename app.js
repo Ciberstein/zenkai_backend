@@ -43,6 +43,10 @@ app.get("/cast/:episodeId/master.m3u8", cors({ origin: "*" }), require("./contro
 app.use(cors(cors_conf));
 app.use(helmet());
 app.use(cookieParser());
+// Webhook de Stripe: la firma se calcula sobre los bytes exactos, asi que necesita el cuerpo SIN
+// parsear y tiene que registrarse antes de express.json(). Sin limitador: lo llama Stripe.
+app.post("/api/v1/webhooks/stripe", express.raw({ type: "application/json" }), require("./controllers/webhooks/stripe.controllers").receive);
+
 app.use(express.json());
 
 // Global rate limit for API traffic. The catalog endpoints proxy Jikan and

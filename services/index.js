@@ -6,6 +6,7 @@ const services = {
   auth: require("./modules/auth.service"),
   trust: require("./modules/trust.service"),
   entitlements: require("./modules/entitlements.service"),
+  stripe: require("./modules/stripe.service"),
   pairing: require("./modules/pairing.service"),
   mail: require("./modules/mail.service"),
   cloudinary: require("./modules/cloudinary.service"),
