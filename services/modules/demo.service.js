@@ -81,11 +81,12 @@ const rebuild = async () => {
   const password = generate();
   const hashed = await hash(password);
 
-  // La foto que subio quien la uso: se borra de Cloudinary despues, ya con el reinicio confirmado.
-  const previous = (await Profile.Profiles.findOne({
+  // Las fotos que subio quien la uso (de todos sus perfiles): se borran de Cloudinary despues, ya con
+  // el reinicio confirmado.
+  const previous = (await Profile.Profiles.findAll({
     where: { accountId: (await Accounts.Account.findOne({ where: { username: USERNAME }, attributes: ["id"] }))?.id ?? 0 },
     attributes: ["avatar"],
-  }))?.avatar;
+  })).map((profile) => profile.avatar).filter(Boolean);
 
   await db.transaction(async (transaction) => {
     let account = await Accounts.Account.findOne({
@@ -125,7 +126,8 @@ const rebuild = async () => {
       Library.Comment.destroy({ where, transaction }),
     ]);
 
-    // Perfil y preferencias de fabrica: los valores por defecto del modelo.
+    // Perfiles: se borran TODOS los de la cuenta (los que creo quien la uso, con su PIN y su foto) y
+    // vuelve a quedar solo el principal, con las preferencias de fabrica (valores por defecto del modelo).
     await Profile.Profiles.destroy({ where, transaction });
     await Profile.Profiles.create({ accountId: account.id, nickname: USERNAME, isMain: true }, { transaction });
 
@@ -136,7 +138,7 @@ const rebuild = async () => {
     else await Accounts.Demo.create(values, { transaction });
   });
 
-  await cloudinary.destroy(previous);
+  await Promise.all(previous.map((url) => cloudinary.destroy(url)));
 };
 
 module.exports = { HOURS, USERNAME, EMAIL, enabled, isDemo, credentials, due, ensure, rebuild };
