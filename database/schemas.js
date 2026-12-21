@@ -4,6 +4,7 @@ const SCHEMAS = [
   "accounts",
   "profile",
   "anime",
+  "manga",
   "library",
   "app",
   "billing",

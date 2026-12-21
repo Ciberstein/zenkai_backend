@@ -5,6 +5,7 @@ const redis = require("../services/modules/redis.service");
 const catalog = require("./handlers/catalog.handler");
 const demo = require("./handlers/demo.handler");
 const library = require("./handlers/library.handler");
+const manga = require("./handlers/manga.handler");
 const billing = require("./handlers/billing.handler");
 const demoService = require("../services/modules/demo.service");
 const syslog = require("../utils/syslog.util");
@@ -64,6 +65,24 @@ const JOBS = [
     handler: catalog.episodes,
     when: catalog.episodesPending,
     ttl: 7200,
+  },
+  {
+    name: 'manga:refresh',
+    label: 'Refresco de manga',
+    description: 'Puntuaciones y miembros de los manga más populares y mejor valorados de MyAnimeList.',
+    schedule: 'Todos los días · 05:30 UTC',
+    expression: '30 5 * * *',
+    handler: manga.refresh,
+    ttl: 1800,
+  },
+  {
+    name: 'manga:full-sync',
+    label: 'Catálogo de manga completo',
+    description: 'Recorre el ranking completo de manga de MyAnimeList para añadir obras nuevas y actualizar estados y puntuaciones. No pisa lo que editas en el panel.',
+    schedule: 'Domingos · 04:00 UTC',
+    expression: '0 4 * * 0',
+    handler: manga.fullSync,
+    ttl: 3600,
   },
   {
     name: 'library:notify',
@@ -238,6 +257,11 @@ const bootstrap = async () => {
   if (process.env.SYNC_ON_BOOT === 'false') return;
 
   try {
+    if (await manga.empty()) {
+      const { status } = start('manga:full-sync', { trigger: 'boot' });
+      syslog.info('SCHEDULER', `Catálogo de manga vacío: sincronización inicial ${status === 'started' ? 'lanzada' : 'ya en curso'}`);
+    }
+
     if (!(await catalog.resumePending())) return;
 
     const { status } = start('catalog:full-sync', { trigger: 'boot' });

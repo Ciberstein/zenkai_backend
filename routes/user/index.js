@@ -7,6 +7,7 @@ const routes = {
   profiles: require("./profiles.routes"),
   library: require("./library.routes"),
   history: require("./history.routes"),
+  manga: require("./manga.routes"),
   billing: require("./billing.routes"),
 };
 
@@ -32,6 +33,7 @@ router.use(middlewares.auth.requireProfile);
 router.use("/profile", routes.profile);
 router.use("/library", routes.library);
 router.use("/history", routes.history);
+router.use("/manga", routes.manga);
 router.use("/billing", middlewares.auth.notKids, routes.billing);
 
 module.exports = router;

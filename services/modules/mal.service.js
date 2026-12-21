@@ -118,7 +118,39 @@ const related = (detail) =>
     relation: entry.relation_type_formatted ?? entry.relation_type,
   }));
 
+// ─── Manga ───────────────────────────────────────────────────────────────────
+// Mismo servidor y mismas cuotas que anime. `nsfw=true` es necesario: sin el, la API oficial oculta
+// de las listas y del ranking todo lo que MAL marca como contenido para adultos.
+const MANGA_FIELDS = [
+  "id", "title", "main_picture", "alternative_titles", "start_date", "end_date",
+  "synopsis", "mean", "rank", "popularity", "num_list_users", "num_scoring_users",
+  "nsfw", "media_type", "status", "genres", "num_volumes", "num_chapters",
+  "authors{first_name,last_name}", "serialization",
+].join(",");
+
+const MANGA_DETAIL_FIELDS = [MANGA_FIELDS, "recommendations", "related_manga{start_date,media_type}"].join(",");
+
+const mangaRanking = async ({ offset = 0, limit = PAGE_SIZE, type = 'all' } = {}) => {
+  const data = await request("/manga/ranking", { ranking_type: type, limit, offset, nsfw: true }, 0, MANGA_FIELDS);
+
+  return {
+    items: (data.data ?? []).map((entry) => entry.node),
+    hasNext: Boolean(data.paging?.next),
+  };
+};
+
+const manga = async (malId) => await request(`/manga/${malId}`, { nsfw: true }, 0, MANGA_DETAIL_FIELDS);
+
+const mangaRecommendations = (detail) => (detail?.recommendations ?? []).map((entry) => entry.node);
+
+const mangaRelated = (detail) =>
+  (detail?.related_manga ?? []).map((entry) => ({
+    ...entry.node,
+    relation: entry.relation_type_formatted ?? entry.relation_type,
+  }));
+
 module.exports = {
   configured, request, ranking, season, anime, recommendations, related,
+  mangaRanking, manga, mangaRecommendations, mangaRelated,
   PAGE_SIZE, FIELDS, DETAIL_FIELDS,
 };
