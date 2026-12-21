@@ -127,7 +127,7 @@ const rebuild = async () => {
 
     // Perfil y preferencias de fabrica: los valores por defecto del modelo.
     await Profile.Profiles.destroy({ where, transaction });
-    await Profile.Profiles.create({ accountId: account.id, nickname: USERNAME }, { transaction });
+    await Profile.Profiles.create({ accountId: account.id, nickname: USERNAME, isMain: true }, { transaction });
 
     const values = { accountId: account.id, password, rotatedAt: new Date() };
     const row = await Accounts.Demo.findOne({ where, transaction });

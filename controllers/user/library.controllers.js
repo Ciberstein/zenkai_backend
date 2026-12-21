@@ -19,7 +19,7 @@ exports.watchlist = catchAsync(async (req, res) => {
   const { status } = req.query;
 
   const { count, rows } = await Library.Watchlist.findAndCountAll({
-    where: { accountId: req.sessionAccount.id, ...(status ? { status } : {}) },
+    where: { profileId: req.profile.id, ...(status ? { status } : {}) },
     attributes: ["id", "status", "createdAt"],
     include: [visibleAnime(req)],
     order: [["updatedAt", "DESC"]],
@@ -37,8 +37,8 @@ exports.track = catchAsync(async (req, res) => {
   const [{ playable }] = await availability.stats([req.anime.id]);
 
   const [entry] = await Library.Watchlist.findOrCreate({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
-    defaults: { status: req.body.status ?? 'planned', notifyOnReady: playable === 0 },
+    where: { profileId: req.profile.id, animeId: req.anime.id },
+    defaults: { accountId: req.sessionAccount.id, status: req.body.status ?? 'planned', notifyOnReady: playable === 0 },
   });
 
   if (req.body.status && entry.status !== req.body.status) {
@@ -50,7 +50,7 @@ exports.track = catchAsync(async (req, res) => {
 
 exports.untrack = catchAsync(async (req, res) => {
   await Library.Watchlist.destroy({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
+    where: { profileId: req.profile.id, animeId: req.anime.id },
   });
 
   return res.status(200).send({ message: "Removed from watchlist" });
@@ -58,7 +58,7 @@ exports.untrack = catchAsync(async (req, res) => {
 
 // Si el titulo ya esta en la lista (y con que estado) y en favoritos: lo que pinta la ficha del anime.
 exports.state = catchAsync(async (req, res) => {
-  const where = { accountId: req.sessionAccount.id, animeId: req.anime.id };
+  const where = { profileId: req.profile.id, animeId: req.anime.id };
 
   const [entry, favorite] = await Promise.all([
     Library.Watchlist.findOne({ where, attributes: ["status"] }),
@@ -71,7 +71,7 @@ exports.state = catchAsync(async (req, res) => {
 // Solo los malId de lo que ya esta en la lista y en favoritos: con esto las tarjetas de
 // cualquier pagina saben su estado sin pedir uno por tarjeta.
 exports.ids = catchAsync(async (req, res) => {
-  const where = { accountId: req.sessionAccount.id };
+  const where = { profileId: req.profile.id };
   const include = [{ model: Anime.Anime, as: "anime", attributes: ["malId"], required: true }];
 
   const [watchlist, favorites] = await Promise.all([
@@ -89,7 +89,7 @@ exports.favorites = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
 
   const { count, rows } = await Library.Favorite.findAndCountAll({
-    where: { accountId: req.sessionAccount.id },
+    where: { profileId: req.profile.id },
     attributes: ["id", "createdAt"],
     include: [visibleAnime(req)],
     order: [["createdAt", "DESC"], ["id", "DESC"]],
@@ -102,7 +102,8 @@ exports.favorites = catchAsync(async (req, res) => {
 
 exports.favorite = catchAsync(async (req, res) => {
   const [favorite, created] = await Library.Favorite.findOrCreate({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
+    where: { profileId: req.profile.id, animeId: req.anime.id },
+    defaults: { accountId: req.sessionAccount.id },
   });
 
   return res.status(created ? 201 : 200).send(favorite);
@@ -110,7 +111,7 @@ exports.favorite = catchAsync(async (req, res) => {
 
 exports.unfavorite = catchAsync(async (req, res) => {
   await Library.Favorite.destroy({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
+    where: { profileId: req.profile.id, animeId: req.anime.id },
   });
 
   return res.status(200).send({ message: "Removed from favorites" });
@@ -118,8 +119,8 @@ exports.unfavorite = catchAsync(async (req, res) => {
 
 exports.rate = catchAsync(async (req, res) => {
   const [rating] = await Library.Rating.findOrCreate({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
-    defaults: { score: Number(req.body.score) },
+    where: { profileId: req.profile.id, animeId: req.anime.id },
+    defaults: { accountId: req.sessionAccount.id, score: Number(req.body.score) },
   });
 
   if (rating.score !== Number(req.body.score)) {
@@ -132,6 +133,7 @@ exports.rate = catchAsync(async (req, res) => {
 exports.comment = catchAsync(async (req, res) => {
   const comment = await Library.Comment.create({
     accountId: req.sessionAccount.id,
+    profileId: req.profile.id,
     animeId: req.anime.id,
     episodeId: req.body.episodeId ?? null,
     body: String(req.body.body).trim(),

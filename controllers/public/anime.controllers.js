@@ -209,7 +209,7 @@ exports.episodes = catchAsync(async (req, res) => {
   if (req.sessionAccount) {
     const history = await Library.History.findAll({
       where: {
-        accountId: req.sessionAccount.id,
+        profileId: req.profile.id,
         animeId: req.anime.id,
         ...(paged ? { episodeId: episodes.map((episode) => episode.id) } : {}),
       },
@@ -266,12 +266,19 @@ exports.episode = catchAsync(async (req, res) => {
   // Con sesion se adjunta lo que el reproductor necesita para retomar el
   // episodio donde se dejo y saber si ya se vio.
   const history = await Library.History.findOne({
-    where: { accountId: req.sessionAccount.id, episodeId: episode.id },
+    where: { profileId: req.profile.id, episodeId: episode.id },
     attributes: ["progress", "duration", "completed"],
   });
 
   return res.status(200).send({ ...episode.toJSON(), history });
 });
+
+// El nombre y la foto de un comentario son los del perfil que lo escribio.
+const withAuthor = (comment) => {
+  const data = comment.toJSON();
+  if (data.account && data.profile) data.account.profile = data.profile;
+  return data;
+};
 
 exports.comments = catchAsync(async (req, res) => {
   const comments = await Library.Comment.findAll({
@@ -283,8 +290,12 @@ exports.comments = catchAsync(async (req, res) => {
       model: Accounts.Account,
       attributes: ["id", "username", "authority"],
       include: [{ model: Profile.Profiles, as: "profile", attributes: ["nickname", "avatar"] }],
+    }, {
+      as: 'profile',
+      model: Profile.Profiles,
+      attributes: ["id", "nickname", "avatar"],
     }],
   });
 
-  return res.status(200).send(comments);
+  return res.status(200).send(comments.map(withAuthor));
 });

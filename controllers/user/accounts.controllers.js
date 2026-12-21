@@ -11,7 +11,7 @@ exports.account = catchAsync(async (req, res) => {
     where: { id: req.sessionAccount.id },
     attributes: ["id", "email", "username", "authority", "status", "verified", "lastLogin", "createdAt", "twoFactorEnabled"],
     include: [
-      { model: Profile.Profiles, as: "profile" },
+      { model: Profile.Profiles, as: "profiles" },
       { model: Billing.Subscription, as: "subscription", include: [{ model: Billing.Plan, as: "plan" }] },
     ],
   });
@@ -20,11 +20,24 @@ exports.account = catchAsync(async (req, res) => {
   // capacidades concretas: el frontend decide con ellas, no comparando roles.
   const authority = services.entitlements.effectiveAuthority(account, account.subscription);
 
+  const { profiles, ...data } = account.toJSON();
+
+  // Un perfil infantil nunca ve contenido +18, aunque el plan lo incluya.
+  const entitlements = services.entitlements.forAuthority(authority);
+  if (req.profile.isKids) entitlements.adult = false;
+
   return res.status(200).send({
-    ...account.toJSON(),
+    ...data,
     authority,
+    // `profile` es el que se esta usando; `profiles` son todos los de la cuenta (para el selector).
+    profile: req.profile,
+    profiles: profiles
+      .sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.id - b.id)
+      .map((item) => ({ ...item, active: item.id === req.profile.id })),
+    // Sin perfil elegido (el principal tiene PIN): el cliente debe mostrar el selector.
+    profileLocked: req.profileLocked,
     subscription: services.entitlements.summary(account.subscription),
-    entitlements: services.entitlements.forAuthority(authority),
+    entitlements,
   });
 });
 

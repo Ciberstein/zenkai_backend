@@ -48,7 +48,7 @@ exports.register = catchAsync(async (req, res) => {
 
   if (account) {
     await account.update({ username, password: await hash(password), status: verify ? 'pending' : 'active' });
-    await Profile.Profiles.update({ nickname: username }, { where: { accountId: account.id } });
+    await Profile.Profiles.update({ nickname: username }, { where: { accountId: account.id, isMain: true } });
   } else {
     account = await Accounts.Account.create({
       email,
@@ -57,7 +57,7 @@ exports.register = catchAsync(async (req, res) => {
       status: verify ? 'pending' : 'active',
     });
 
-    await Profile.Profiles.create({ accountId: account.id, nickname: username });
+    await Profile.Profiles.create({ accountId: account.id, nickname: username, isMain: true });
   }
 
   if (!verify) return welcome(req, res, account);

@@ -16,6 +16,12 @@ const Watchlist = db.define(
       allowNull: false,
       field: "accountId",
     },
+    // Cada perfil de la cuenta tiene su propia biblioteca; `accountId` se conserva para saber de quien es.
+    profileId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      field: "profileId",
+    },
     animeId: {
       type: DataTypes.INTEGER,
       allowNull: false,
@@ -44,7 +50,7 @@ const Watchlist = db.define(
   {
     tableName: "library_watchlist",
     schema: "library",
-    indexes: [{ unique: true, fields: ["accountId", "animeId"] }],
+    indexes: [{ unique: true, fields: ["profileId", "animeId"] }],
   }
 );
 
@@ -63,6 +69,12 @@ const Favorite = db.define(
       allowNull: false,
       field: "accountId",
     },
+    // Cada perfil de la cuenta tiene su propia biblioteca; `accountId` se conserva para saber de quien es.
+    profileId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      field: "profileId",
+    },
     animeId: {
       type: DataTypes.INTEGER,
       allowNull: false,
@@ -72,11 +84,11 @@ const Favorite = db.define(
   {
     tableName: "library_favorites",
     schema: "library",
-    indexes: [{ unique: true, fields: ["accountId", "animeId"] }],
+    indexes: [{ unique: true, fields: ["profileId", "animeId"] }],
   }
 );
 
-// One row per (account, episode), updated in place as the viewer advances.
+// One row per (profile, episode), updated in place as the viewer advances.
 // This is what feeds the "continue watching" rail on the home page.
 const History = db.define(
   "library_history",
@@ -92,6 +104,12 @@ const History = db.define(
       type: DataTypes.INTEGER,
       allowNull: false,
       field: "accountId",
+    },
+    // Cada perfil de la cuenta tiene su propia biblioteca; `accountId` se conserva para saber de quien es.
+    profileId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      field: "profileId",
     },
     animeId: {
       type: DataTypes.INTEGER,
@@ -129,7 +147,7 @@ const History = db.define(
   {
     tableName: "library_history",
     schema: "library",
-    indexes: [{ unique: true, fields: ["accountId", "episodeId"] }],
+    indexes: [{ unique: true, fields: ["profileId", "episodeId"] }],
   }
 );
 
@@ -148,6 +166,12 @@ const Rating = db.define(
       allowNull: false,
       field: "accountId",
     },
+    // Cada perfil de la cuenta tiene su propia biblioteca; `accountId` se conserva para saber de quien es.
+    profileId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      field: "profileId",
+    },
     animeId: {
       type: DataTypes.INTEGER,
       allowNull: false,
@@ -162,7 +186,7 @@ const Rating = db.define(
   {
     tableName: "library_ratings",
     schema: "library",
-    indexes: [{ unique: true, fields: ["accountId", "animeId"] }],
+    indexes: [{ unique: true, fields: ["profileId", "animeId"] }],
   }
 );
 
@@ -180,6 +204,12 @@ const Comment = db.define(
       type: DataTypes.INTEGER,
       allowNull: false,
       field: "accountId",
+    },
+    // Cada perfil de la cuenta tiene su propia biblioteca; `accountId` se conserva para saber de quien es.
+    profileId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      field: "profileId",
     },
     animeId: {
       type: DataTypes.INTEGER,
@@ -203,7 +233,7 @@ const Comment = db.define(
       field: "spoiler",
     },
   },
-  { tableName: "library_comments", schema: "library" }
+  { tableName: "library_comments", schema: "library", indexes: [{ fields: ["profileId"] }] }
 );
 
 module.exports = { Watchlist, Favorite, History, Rating, Comment };

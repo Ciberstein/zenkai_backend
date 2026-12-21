@@ -16,6 +16,7 @@ const sendErrorDev = (err, res) => {
   res.status(err.statusCode).json({
     status: err.status,
     message: err.message,
+    ...(err.code ? { code: err.code } : {}),
     stack: err.stack,
     error: err,
   });
@@ -26,6 +27,7 @@ const sendErrorProd = (err, res) => {
     return res.status(err.statusCode).json({
       status: err.status,
       message: err.message,
+      ...(err.code ? { code: err.code } : {}),
     });
   } else {
     return res.status(500).json({

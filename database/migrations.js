@@ -36,6 +36,15 @@ const COLUMNS = [
   { schema: "accounts", table: "accounts_sessions", column: "os", type: "VARCHAR(40)" },
   { schema: "accounts", table: "accounts_sessions", column: "deviceType", type: "VARCHAR(10)" },
   { schema: "accounts", table: "accounts_sessions", column: "location", type: "VARCHAR(120)" },
+  // Perfiles multiples: cada cuenta tiene varios y cada uno su propia biblioteca.
+  { schema: "profile", table: "profile_profiles", column: "isMain", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { schema: "profile", table: "profile_profiles", column: "isKids", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { schema: "profile", table: "profile_profiles", column: "pinHash", type: "TEXT" },
+  { schema: "library", table: "library_watchlist", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
+  { schema: "library", table: "library_favorites", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
+  { schema: "library", table: "library_history", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
+  { schema: "library", table: "library_ratings", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
+  { schema: "library", table: "library_comments", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
 ];
 
 const exists = async (schema, table) => {
@@ -63,6 +72,7 @@ const ensureColumns = async () => {
 
   await backfillSessions();
   await markAdult();
+  await migrateProfiles();
 
   syslog.ok('MIGRATIONS STATUS', 'READY');
 };
@@ -115,6 +125,85 @@ const backfillSessions = async () => {
     }
   } catch (err) {
     syslog.fail('Migrations', `sessions backfill: ${err.message}`);
+  }
+};
+
+// Columnas de un indice unico (en orden) de una tabla, y si lo respalda una restriccion UNIQUE.
+const uniqueIndexes = async (schema, table) => {
+  const [rows] = await db.query(
+    `SELECT i.relname AS name, c.conname AS "constraint",
+            (SELECT array_agg(a.attname::text ORDER BY k.ord)
+               FROM unnest(x.indkey) WITH ORDINALITY AS k(attnum, ord)
+               JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum) AS columns
+       FROM pg_index x
+       JOIN pg_class i ON i.oid = x.indexrelid
+       JOIN pg_class t ON t.oid = x.indrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace
+       LEFT JOIN pg_constraint c ON c.conindid = x.indexrelid AND c.contype = 'u'
+      WHERE n.nspname = :schema AND t.relname = :table AND x.indisunique AND NOT x.indisprimary;`,
+    { replacements: { schema, table } }
+  );
+
+  return rows;
+};
+
+// Quita el unico que cubre EXACTAMENTE esas columnas (si existe).
+const dropUnique = async (schema, table, columns) => {
+  for (const index of await uniqueIndexes(schema, table)) {
+    if (index.columns.join(",") !== columns.join(",")) continue;
+
+    await db.query(
+      index.constraint
+        ? `ALTER TABLE "${schema}"."${table}" DROP CONSTRAINT "${index.constraint}";`
+        : `DROP INDEX "${schema}"."${index.name}";`
+    );
+  }
+};
+
+// Lo personal de cada perfil y la pareja que antes era unica por cuenta.
+const PERSONAL = [
+  ["library_watchlist", ["animeId"]],
+  ["library_favorites", ["animeId"]],
+  ["library_history", ["episodeId"]],
+  ["library_ratings", ["animeId"]],
+  ["library_comments", null],
+];
+
+// De "un perfil por cuenta" a varios. Idempotente: cada paso solo toca lo que aun no esta migrado.
+//   1. El perfil que ya existia pasa a ser el principal.
+//   2. Lo que cada cuenta tenia (lista, favoritos, historial, valoraciones, comentarios) pasa a su
+//      perfil principal: nadie pierde nada.
+//   3. Los unicos por cuenta se sustituyen por unicos por perfil (los crea `db.sync` desde el modelo).
+const migrateProfiles = async () => {
+  try {
+    if (!(await exists("profile", "profile_profiles"))) return;
+
+    await dropUnique("profile", "profile_profiles", ["accountId"]);
+
+    await db.query(`
+      UPDATE "profile"."profile_profiles" p SET "isMain" = true
+       WHERE p."id" IN (SELECT MIN("id") FROM "profile"."profile_profiles" GROUP BY "accountId")
+         AND NOT EXISTS (SELECT 1 FROM "profile"."profile_profiles" m WHERE m."accountId" = p."accountId" AND m."isMain");
+    `);
+
+    for (const [table, pair] of PERSONAL) {
+      if (!(await exists("library", table))) continue;
+
+      await db.query(`
+        UPDATE "library"."${table}" t SET "profileId" = p."id"
+          FROM "profile"."profile_profiles" p
+         WHERE t."profileId" IS NULL AND p."accountId" = t."accountId" AND p."isMain";
+      `);
+
+      if (pair) await dropUnique("library", table, ["accountId", ...pair]);
+
+      // Si algo quedo sin perfil (cuenta sin perfil) el NOT NULL falla y se deja como esta.
+      await db.query(`ALTER TABLE "library"."${table}" ALTER COLUMN "profileId" SET NOT NULL;`).catch((err) =>
+        syslog.fail('Migrations', `${table}.profileId sin perfil: ${err.message}`)
+      );
+    }
+  } catch (err) {
+    syslog.fail('Migrations', `profiles migration: ${err.message}`);
   }
 };
 

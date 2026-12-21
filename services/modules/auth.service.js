@@ -6,6 +6,8 @@ const { describe } = require("../../utils/device.util");
 
 const ACCESS_COOKIE = "zk_access";
 const REFRESH_COOKIE = "zk_refresh";
+// Perfil elegido en este navegador (ver profiles.service).
+const PROFILE_COOKIE = "zk_profile";
 
 // SameSite=None is required because the SPA and the API sit on different
 // subdomains in production; Secure is mandatory whenever None is used, so it
@@ -75,6 +77,7 @@ const revoke = async (res, refresh) => {
 
   res.clearCookie(ACCESS_COOKIE, cookieOptions());
   res.clearCookie(REFRESH_COOKIE, cookieOptions());
+  res.clearCookie(PROFILE_COOKIE, cookieOptions());
 };
 
 // ¿Sigue viva la sesion a la que pertenece un token de acceso? Los tokens sin `sid` (emitidos antes
@@ -90,4 +93,4 @@ const alive = async (accountId, sid) => {
   return Boolean(live);
 };
 
-module.exports = { ACCESS_COOKIE, REFRESH_COOKIE, cookieOptions, issue, revoke, alive };
+module.exports = { ACCESS_COOKIE, REFRESH_COOKIE, PROFILE_COOKIE, cookieOptions, issue, revoke, alive };
