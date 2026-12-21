@@ -44,6 +44,7 @@ const COLUMNS = [
   { schema: "library", table: "library_favorites", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
   { schema: "library", table: "library_history", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
   { schema: "library", table: "library_ratings", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
+  { schema: "manga", table: "manga_manga", column: "rating", type: "VARCHAR(10)" },
   { schema: "library", table: "library_comments", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
 ];
 

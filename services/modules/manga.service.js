@@ -11,7 +11,7 @@ const { fromMal, genresFromMal } = require("../../utils/manga.util");
 // sentido de lectura, que se puede corregir a mano.
 const UPDATABLE = [
   "title", "titleEnglish", "titleJapanese", "slug", "synopsis", "type", "status", "volumes",
-  "chaptersCount", "authors", "serialization", "adult", "score", "rank", "popularity", "members",
+  "chaptersCount", "authors", "serialization", "adult", "rating", "score", "rank", "popularity", "members",
   "scoredBy", "year", "publishedFrom", "publishedTo", "image", "titles", "syncedAt",
 ];
 

@@ -9,6 +9,7 @@ const query = require("../../utils/catalog.query.util");
 const { fromMal } = require("../../utils/anime.util");
 const AppError = require("../../utils/appError");
 const { canViewAdult } = require("../../utils/roles");
+const { animeFilter, animeAllowed } = require("../../utils/kids.util");
 const { Op } = require("sequelize");
 
 const thumbnails = require("../../services/modules/thumbnails.service");
@@ -52,7 +53,7 @@ exports.search = catchAsync(async (req, res) => {
 
   const { q, genres, type, status, year, season, min_score, order_by, sort } = req.query;
 
-  const where = { visible: true, ...query.adult(req.query.adult) };
+  const where = { visible: true, ...animeFilter(req.sessionAccount), ...query.adult(req.query.adult) };
 
   if (q) where[Op.or] = query.byQuery(q);
   if (type) where.type = { [Op.iLike]: type };
@@ -116,7 +117,7 @@ exports.anime = catchAsync(async (req, res) => {
   const detail = await mal.anime(req.malId);
   const [created] = await Anime.Anime.upsert(fromMal(detail), { returning: true });
 
-  if (created.adult && !canViewAdult(req.sessionAccount)) {
+  if ((created.adult && !canViewAdult(req.sessionAccount)) || !animeAllowed(created, req.sessionAccount)) {
     throw new AppError("Anime not found", 404);
   }
 
@@ -127,16 +128,17 @@ exports.anime = catchAsync(async (req, res) => {
 // se replican en base: son colas largas que no justifican el espacio.
 // Se devuelve la fila local cuando existe (trae `available` y nuestro slug) y
 // la de MAL solo para lo que aun no este replicado.
-const resolve = async (entries) => {
+const resolve = async (entries, account) => {
   const local = await Anime.Anime.findAll({
     where: { malId: entries.map((entry) => entry.id), visible: true },
-    attributes: cards(),
+    attributes: [...cards(), "rating"],
   });
 
   const byMal = new Map(local.map((row) => [row.malId, row]));
 
   // El +18 no aparece como recomendacion ni relacionado de un titulo normal.
-  return entries.filter((entry) => !byMal.get(entry.id)?.adult).map((entry) => {
+  // En un perfil infantil solo lo que ya esta replicado y es apto: lo de MAL en vivo no trae clasificacion.
+  return entries.filter((entry) => !byMal.get(entry.id)?.adult && (!account?.profile?.isKids || (byMal.has(entry.id) && animeAllowed(byMal.get(entry.id), account)))).map((entry) => {
     const row = byMal.get(entry.id);
     if (!row) return card(entry);
 
@@ -148,7 +150,7 @@ exports.recommendations = catchAsync(async (req, res) => {
   const detail = await mal.anime(req.malId).catch(() => null);
   if (!detail) return res.status(200).send([]);
 
-  return res.status(200).send(await resolve(mal.recommendations(detail)));
+  return res.status(200).send(await resolve(mal.recommendations(detail), req.sessionAccount));
 });
 
 // Secuelas, precuelas, peliculas, spin-offs... de la ficha, para saltar entre temporadas.
@@ -156,7 +158,7 @@ exports.related = catchAsync(async (req, res) => {
   const detail = await mal.anime(req.malId).catch(() => null);
   if (!detail) return res.status(200).send([]);
 
-  return res.status(200).send(await resolve(mal.related(detail)));
+  return res.status(200).send(await resolve(mal.related(detail), req.sessionAccount));
 });
 
 // Unico dato de la ficha que sigue viniendo de Jikan: la API oficial ignora el

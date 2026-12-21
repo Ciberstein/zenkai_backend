@@ -3,6 +3,7 @@ const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
 const { isInteger } = require("../../utils/validators");
 const { canViewAdult } = require("../../utils/roles");
+const { animeAllowed } = require("../../utils/kids.util");
 
 const STATUSES = ['watching', 'planned', 'completed', 'on_hold', 'dropped'];
 
@@ -23,7 +24,7 @@ exports.anime = catchAsync(async (req, _, next) => {
 
   // La biblioteca +18 es un sitio aparte: sin el rol no se puede añadir, valorar ni comentar.
   // Quitar (DELETE) si se deja, para poder limpiar lo que ya hubiera en la lista.
-  if (anime.adult && req.method !== 'DELETE' && !canViewAdult(req.sessionAccount)) {
+  if ((anime.adult && !canViewAdult(req.sessionAccount) || !animeAllowed(anime, req.sessionAccount)) && req.method !== 'DELETE') {
     return next(new AppError(`Anime not found`, 404));
   }
 

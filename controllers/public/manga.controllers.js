@@ -9,6 +9,7 @@ const AppError = require("../../utils/appError");
 const { paginate, meta } = require("../../utils/pagination.util");
 const { fromMal } = require("../../utils/manga.util");
 const { canViewAdult } = require("../../utils/roles");
+const { mangaFilter, mangaAllowed } = require("../../utils/kids.util");
 const { db } = require("../../database/config");
 
 const { mal, manga: service } = services;
@@ -83,7 +84,7 @@ exports.search = catchAsync(async (req, res) => {
   }
 
   const { q, genres, type, status, year, min_score, order_by, available } = req.query;
-  const where = { visible: true, adult: req.query.adult === "only" };
+  const where = { visible: true, adult: req.query.adult === "only", ...mangaFilter(req.sessionAccount) };
 
   if (q) where[Op.or] = byQuery(q);
   if (type) where.type = { [Op.iLike]: type };
@@ -149,7 +150,7 @@ exports.manga = catchAsync(async (req, res) => {
     include: [{ model: Manga.Genre, as: "genres", attributes: ["id", "name", "slug"], through: { attributes: [] } }],
   });
 
-  if (!created || (created.adult && !canViewAdult(req.sessionAccount))) {
+  if (!created || (created.adult && !canViewAdult(req.sessionAccount)) || !mangaAllowed(created, req.sessionAccount)) {
     throw new AppError("Manga not found", 404);
   }
 
@@ -166,15 +167,16 @@ const entry = (node) => ({
 
 // Se devuelve la fila local cuando existe (trae nuestro slug y `available`) y la de MAL solo para lo que
 // aun no este replicado. El +18 no aparece como recomendacion de una obra normal.
-const resolve = async (entries) => {
+const resolve = async (entries, account) => {
   const local = await Manga.Manga.findAll({
     where: { malId: entries.map((item) => item.id), visible: true },
-    attributes: cards(),
+    attributes: [...cards(), "rating"],
   });
 
   const byMal = new Map(local.map((row) => [row.malId, row]));
 
-  return entries.filter((item) => !byMal.get(item.id)?.adult).map((item) => {
+  // En un perfil infantil solo lo replicado y apto: lo de MAL en vivo no trae clasificacion.
+  return entries.filter((item) => !byMal.get(item.id)?.adult && (!account?.profile?.isKids || (byMal.has(item.id) && mangaAllowed(byMal.get(item.id), account)))).map((item) => {
     const row = byMal.get(item.id);
     if (!row) return entry(item);
 
@@ -186,14 +188,14 @@ exports.recommendations = catchAsync(async (req, res) => {
   const detail = await mal.manga(req.malId).catch(() => null);
   if (!detail) return res.status(200).send([]);
 
-  return res.status(200).send(await resolve(mal.mangaRecommendations(detail)));
+  return res.status(200).send(await resolve(mal.mangaRecommendations(detail), req.sessionAccount));
 });
 
 exports.related = catchAsync(async (req, res) => {
   const detail = await mal.manga(req.malId).catch(() => null);
   if (!detail) return res.status(200).send([]);
 
-  return res.status(200).send(await resolve(mal.mangaRelated(detail)));
+  return res.status(200).send(await resolve(mal.mangaRelated(detail), req.sessionAccount));
 });
 
 // Lista de capitulos publicados. Con sesion se adjunta el progreso del perfil; `early` marca los que aun

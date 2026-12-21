@@ -23,6 +23,8 @@ const Manga = db.define(
     serialization: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     // +18 (clasificacion `nsfw` de MAL en negro o genero Hentai/Erotica): se guarda calculado.
     adult: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // Clasificacion `nsfw` de MAL (white, gray, black): un perfil infantil solo ve `white`.
+    rating: { type: DataTypes.STRING(10), allowNull: true },
     score: { type: DataTypes.FLOAT, allowNull: true },
     rank: { type: DataTypes.INTEGER, allowNull: true },
     popularity: { type: DataTypes.INTEGER, allowNull: true },

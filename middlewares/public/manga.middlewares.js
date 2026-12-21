@@ -3,6 +3,7 @@ const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
 const { isInteger } = require("../../utils/validators");
 const { canViewAdult } = require("../../utils/roles");
+const { mangaAllowed } = require("../../utils/kids.util");
 
 // Igual que con anime: el +18 es una biblioteca aparte y, sin el rol (o en un perfil infantil), se
 // responde como si la obra no existiera (404, no 403).
@@ -26,7 +27,7 @@ exports.manga = catchAsync(async (req, _, next) => {
     return next(new AppError(`Manga not found`, 404));
   }
 
-  if (req.manga?.adult && !canViewAdult(req.sessionAccount)) {
+  if (req.manga && (req.manga.adult && !canViewAdult(req.sessionAccount) || !mangaAllowed(req.manga, req.sessionAccount))) {
     return next(new AppError(`Manga not found`, 404));
   }
 

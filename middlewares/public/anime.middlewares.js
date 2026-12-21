@@ -3,6 +3,7 @@ const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
 const { isInteger } = require("../../utils/validators");
 const { canViewAdult } = require("../../utils/roles");
+const { animeAllowed } = require("../../utils/kids.util");
 
 // El +18 es una biblioteca aparte: sin el rol adecuado se responde como si el titulo no
 // existiera (404, no 403), para no revelar siquiera que esa biblioteca esta ahi.
@@ -29,7 +30,7 @@ exports.anime = catchAsync(async (req, _, next) => {
     return next(new AppError(`Anime not found`, 404));
   }
 
-  if (req.anime?.adult && !canViewAdult(req.sessionAccount)) {
+  if (req.anime && (req.anime.adult && !canViewAdult(req.sessionAccount) || !animeAllowed(req.anime, req.sessionAccount))) {
     return next(new AppError(`Anime not found`, 404));
   }
 

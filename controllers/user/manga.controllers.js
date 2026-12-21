@@ -5,6 +5,7 @@ const catchAsync = require("../../utils/catchAsync");
 const AppError = require("../../utils/appError");
 const { paginate, meta } = require("../../utils/pagination.util");
 const { canViewAdult } = require("../../utils/roles");
+const { mangaFilter } = require("../../utils/kids.util");
 
 const { manga: service } = services;
 
@@ -13,7 +14,7 @@ const MANGA_ATTRS = ["id", "malId", "slug", "title", "image", "score", "type", "
 // Lo oculto desde el panel no sale en las listas personales, y el +18 solo con el rol.
 const visibleManga = (req) => ({
   model: Manga.Manga, as: "manga", attributes: MANGA_ATTRS, required: true,
-  where: { visible: true, ...(canViewAdult(req.sessionAccount) ? {} : { adult: false }) },
+  where: { visible: true, ...(canViewAdult(req.sessionAccount) ? {} : { adult: false }), ...mangaFilter(req.sessionAccount) },
 });
 
 exports.list = catchAsync(async (req, res) => {

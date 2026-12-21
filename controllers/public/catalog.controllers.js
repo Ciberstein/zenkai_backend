@@ -5,6 +5,7 @@ const query = require("../../utils/catalog.query.util");
 const { HENTAI_GENRE } = require("../../utils/anime.util");
 const AppError = require("../../utils/appError");
 const { canViewAdult } = require("../../utils/roles");
+const { animeFilter } = require("../../utils/kids.util");
 const { Op } = require("sequelize");
 
 const CARD_ATTRS = [
@@ -20,9 +21,9 @@ const pagination = ({ page, limit, count }) => {
   return { page, limit, total: count, pages, last_visible_page: pages, has_next_page: page < pages };
 };
 
-const list = async ({ where, order, page, limit, offset }) => {
+const list = async ({ account, where, order, page, limit, offset }) => {
   const { count, rows } = await Anime.Anime.findAndCountAll({
-    where: { visible: true, adult: false, ...where },
+    where: { visible: true, adult: false, ...animeFilter(account), ...where },
     attributes: cards(),
     order,
     limit,
@@ -52,6 +53,7 @@ exports.top = catchAsync(async (req, res) => {
   const preset = TOP_FILTERS[filter] ?? { where: {}, order: 'rank' };
 
   return res.status(200).send(await list({
+    account: req.sessionAccount,
     where: { ...preset.where, ...query.adult(req.query.adult), ...(type ? { type: { [Op.iLike]: type } } : {}) },
     order: query.order(preset.order),
     page,
@@ -65,6 +67,7 @@ exports.now = catchAsync(async (req, res) => {
   const { year, season } = query.currentSeason();
 
   return res.status(200).send(await list({
+    account: req.sessionAccount,
     where: { year, season },
     order: query.order('members'),
     page,
@@ -77,6 +80,7 @@ exports.upcoming = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
 
   return res.status(200).send(await list({
+    account: req.sessionAccount,
     where: { status: { [Op.iLike]: '%Not yet aired%' } },
     order: query.order('members'),
     page,
@@ -90,6 +94,7 @@ exports.season = catchAsync(async (req, res) => {
   const { year, season } = req.season;
 
   return res.status(200).send(await list({
+    account: req.sessionAccount,
     where: { year, season },
     order: query.order('members'),
     page,
@@ -112,7 +117,7 @@ exports.schedules = catchAsync(async (req, res) => {
   }
 
   const rows = await Anime.Anime.findAll({
-    where: { visible: true, adult: false, ...where },
+    where: { visible: true, adult: false, ...animeFilter(req.sessionAccount), ...where },
     attributes: cards(),
     order: query.order('members'),
     limit,
@@ -138,7 +143,7 @@ exports.home = catchAsync(async (req, res) => {
   const limit = Number(req.query.limit) || 12;
   const { year, season } = query.currentSeason();
 
-  const base = { visible: true, adult: false };
+  const base = { visible: true, adult: false, ...animeFilter(req.sessionAccount) };
   const attributes = cards();
 
   const [featured, latest, now, top] = await Promise.all([

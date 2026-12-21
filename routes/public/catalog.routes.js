@@ -14,6 +14,7 @@ const middlewares = {
 const router = express.Router();
 
 router.get("/home",
+  middlewares.auth.optional,
   controllers.catalog.home,
 );
 
@@ -27,18 +28,22 @@ router.get("/genres",
 );
 
 router.get("/schedules",
+  middlewares.auth.optional,
   controllers.catalog.schedules,
 );
 
 router.get("/seasons/now",
+  middlewares.auth.optional,
   controllers.catalog.now,
 );
 
 router.get("/seasons/upcoming",
+  middlewares.auth.optional,
   controllers.catalog.upcoming,
 );
 
 router.get("/seasons/:year/:season",
+  middlewares.auth.optional,
   middlewares.anime.season,
   controllers.catalog.season,
 );
