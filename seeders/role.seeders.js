@@ -3,9 +3,12 @@ const Accounts = require("../models/accounts.models");
 
 const role_seeder = async () => {
   try {
-    const count = await Accounts.Role.count();
-    if (count === 0) {
-      await Accounts.Role.bulkCreate(roles, { updateOnDuplicate: ["authority", "title"] });
+    // Solo se crean los que faltan: asi un rol nuevo llega a bases ya sembradas.
+    const existing = new Set((await Accounts.Role.findAll({ attributes: ["title"] })).map((role) => role.title));
+    const missing = roles.filter((role) => !existing.has(role.title));
+
+    if (missing.length) {
+      await Accounts.Role.bulkCreate(missing);
       return 'SYNC';
     }
     return 'EXISTING';

@@ -23,7 +23,7 @@ const FIELDS = [
 
 // Solo para la ficha: son pesados y no tienen sentido pedirlos por cada una de
 // las 500 entradas de una tanda del backfill.
-const DETAIL_FIELDS = [FIELDS, "recommendations", "related_anime", "statistics"].join(",");
+const DETAIL_FIELDS = [FIELDS, "recommendations", "related_anime{start_date,media_type}", "statistics"].join(",");
 
 const client = axios.create({
   timeout: 20000,
@@ -56,7 +56,7 @@ const enqueue = (fn) => {
 
 const request = async (path, params = {}, attempt = 0, fields = FIELDS) => {
   if (!configured()) {
-    throw new AppError("MAL_CLIENT_ID is not set", 503);
+    throw new AppError("MAL_CLIENT_ID is not set", 501);
   }
 
   try {
@@ -81,7 +81,7 @@ const request = async (path, params = {}, attempt = 0, fields = FIELDS) => {
     }
 
     syslog.fail('MAL', `${path}: ${err.message}`);
-    throw new AppError("MyAnimeList API is unavailable right now", 503);
+    throw new AppError("MyAnimeList API is unavailable right now", 502);
   }
 };
 

@@ -3,6 +3,7 @@ const Profile = require("./profile.models");
 const Anime = require("./anime.models");
 const Library = require("./library.models");
 const App = require("./app.models");
+const Billing = require("./billing.models");
 
 const init = () => {
 
@@ -63,6 +64,35 @@ const init = () => {
     as: 'account',
   });
 
+  Accounts.Account.hasOne(Billing.Subscription, {
+    onDelete: 'CASCADE',
+    foreignKey: 'accountId',
+    as: 'subscription',
+  });
+  Billing.Subscription.belongsTo(Accounts.Account, {
+    foreignKey: 'accountId',
+    as: 'account',
+  });
+
+  Billing.Plan.hasMany(Billing.Subscription, {
+    foreignKey: 'planId',
+    as: 'subscriptions',
+  });
+  Billing.Subscription.belongsTo(Billing.Plan, {
+    foreignKey: 'planId',
+    as: 'plan',
+  });
+
+  Accounts.Account.hasMany(Accounts.Code, {
+    onDelete: 'CASCADE',
+    foreignKey: 'accountId',
+    as: 'codes',
+  });
+  Accounts.Code.belongsTo(Accounts.Account, {
+    foreignKey: 'accountId',
+    as: 'account',
+  });
+
   /* END ACCOUNT RELATIONSHIPS */
 
   /* ANIME RELATIONSHIPS */
@@ -96,6 +126,36 @@ const init = () => {
     as: 'sources',
   });
   Anime.Source.belongsTo(Anime.Episode, {
+    foreignKey: 'episodeId',
+    as: 'episode',
+  });
+
+  Anime.Episode.hasMany(Anime.Subtitle, {
+    onDelete: 'CASCADE',
+    foreignKey: 'episodeId',
+    as: 'subtitles',
+  });
+  Anime.Subtitle.belongsTo(Anime.Episode, {
+    foreignKey: 'episodeId',
+    as: 'episode',
+  });
+
+  Anime.Episode.hasMany(Anime.Segment, {
+    onDelete: 'CASCADE',
+    foreignKey: 'episodeId',
+    as: 'segments',
+  });
+  Anime.Segment.belongsTo(Anime.Episode, {
+    foreignKey: 'episodeId',
+    as: 'episode',
+  });
+
+  Anime.Episode.hasMany(Anime.Upload, {
+    onDelete: 'CASCADE',
+    foreignKey: 'episodeId',
+    as: 'uploads',
+  });
+  Anime.Upload.belongsTo(Anime.Episode, {
     foreignKey: 'episodeId',
     as: 'episode',
   });

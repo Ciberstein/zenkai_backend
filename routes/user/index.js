@@ -6,6 +6,7 @@ const routes = {
   profile: require("./profile.routes"),
   library: require("./library.routes"),
   history: require("./history.routes"),
+  billing: require("./billing.routes"),
 };
 
 // MIDDLEWARES
@@ -23,5 +24,6 @@ router.use("/account", routes.account);
 router.use("/profile", routes.profile);
 router.use("/library", routes.library);
 router.use("/history", routes.history);
+router.use("/billing", routes.billing);
 
 module.exports = router;

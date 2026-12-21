@@ -3,6 +3,10 @@ const { Op } = require("sequelize");
 const Anime = require("../models/anime.models");
 const redis = require("../services/modules/redis.service");
 const catalog = require("./handlers/catalog.handler");
+const demo = require("./handlers/demo.handler");
+const library = require("./handlers/library.handler");
+const billing = require("./handlers/billing.handler");
+const demoService = require("../services/modules/demo.service");
 const syslog = require("../utils/syslog.util");
 
 // ─── Trabajos ─────────────────────────────────────────────────────────────────
@@ -54,12 +58,44 @@ const JOBS = [
   {
     name: 'catalog:episodes',
     label: 'Listas de episodios',
-    description: 'Trae la lista de episodios de los títulos populares que todavía no la tienen. Solo actúa cuando hay algo pendiente.',
+    description: 'Trae la lista de episodios (número, título, fecha) de todos los títulos que todavía no la tienen, de más a menos populares. Solo actúa cuando hay algo pendiente.',
     schedule: 'Cada hora, minuto 30',
     expression: '30 * * * *',
     handler: catalog.episodes,
     when: catalog.episodesPending,
-    ttl: 3600,
+    ttl: 7200,
+  },
+  {
+    name: 'library:notify',
+    label: 'Avisos de disponibilidad',
+    description: 'Avisa por correo a quien agregó a su lista un título sin episodios cuando ya tiene todos sus episodios disponibles. Solo actúa cuando hay avisos pendientes.',
+    schedule: 'Cada hora, minuto 45',
+    expression: '45 * * * *',
+    handler: library.notify,
+    when: library.pending,
+    ttl: 900,
+  },
+  {
+    name: 'billing:expire',
+    label: 'Suscripciones vencidas',
+    description: 'Caduca los planes concedidos a mano cuyo plazo terminó y los avisa por correo; para los de Stripe, vuelve a leer su estado en Stripe por si se perdió un aviso. Solo actúa cuando hay algo vencido.',
+    schedule: 'Cada hora, minuto 10',
+    expression: '10 * * * *',
+    handler: billing.expire,
+    when: billing.pending,
+    ttl: 600,
+  },
+  // Corre cada hora y solo actua cuando toca: asi el intervalo es cualquier numero de horas y,
+  // tras un apagon, se pone al dia en la siguiente hora en vez de esperar al proximo ciclo.
+  {
+    name: 'demo:reset',
+    label: 'Cuenta demo',
+    description: 'Cambia la contraseña de la cuenta de demostración que se muestra en el login y la deja como nueva: sin biblioteca, historial ni preferencias.',
+    schedule: `Cada ${demoService.HOURS} h`,
+    expression: '0 * * * *',
+    handler: demo.reset,
+    when: demoService.due,
+    ttl: 600,
   },
 ];
 

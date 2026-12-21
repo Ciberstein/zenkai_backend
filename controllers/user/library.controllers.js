@@ -1,7 +1,16 @@
 const Library = require("../../models/library.models");
 const Anime = require("../../models/anime.models");
+const availability = require("../../services/modules/availability.service");
 const catchAsync = require("../../utils/catchAsync");
 const { paginate, meta } = require("../../utils/pagination.util");
+
+const { canViewAdult } = require("../../utils/roles");
+
+// Lo oculto desde el panel no sale en las listas personales, y el +18 solo con el rol.
+const visibleAnime = (req) => ({
+  model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS, required: true,
+  where: { visible: true, ...(canViewAdult(req.sessionAccount) ? {} : { adult: false }) },
+});
 
 const ANIME_ATTRS = ["id", "malId", "slug", "title", "image", "score", "type", "episodesCount", "year"];
 
@@ -12,7 +21,7 @@ exports.watchlist = catchAsync(async (req, res) => {
   const { count, rows } = await Library.Watchlist.findAndCountAll({
     where: { accountId: req.sessionAccount.id, ...(status ? { status } : {}) },
     attributes: ["id", "status", "createdAt"],
-    include: [{ model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS }],
+    include: [visibleAnime(req)],
     order: [["updatedAt", "DESC"]],
     limit,
     offset,
@@ -24,9 +33,12 @@ exports.watchlist = catchAsync(async (req, res) => {
 // Upsert rather than create: the UI toggles a status from a dropdown and
 // should not care whether the title was already on the list.
 exports.track = catchAsync(async (req, res) => {
+  // Solo al agregarlo por primera vez: si ya se podia ver (aunque fuera a medias) no hay nada que avisar.
+  const [{ playable }] = await availability.stats([req.anime.id]);
+
   const [entry] = await Library.Watchlist.findOrCreate({
     where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
-    defaults: { status: req.body.status ?? 'planned' },
+    defaults: { status: req.body.status ?? 'planned', notifyOnReady: playable === 0 },
   });
 
   if (req.body.status && entry.status !== req.body.status) {
@@ -44,15 +56,48 @@ exports.untrack = catchAsync(async (req, res) => {
   return res.status(200).send({ message: "Removed from watchlist" });
 });
 
+// Si el titulo ya esta en la lista (y con que estado) y en favoritos: lo que pinta la ficha del anime.
+exports.state = catchAsync(async (req, res) => {
+  const where = { accountId: req.sessionAccount.id, animeId: req.anime.id };
+
+  const [entry, favorite] = await Promise.all([
+    Library.Watchlist.findOne({ where, attributes: ["status"] }),
+    Library.Favorite.findOne({ where, attributes: ["id"] }),
+  ]);
+
+  return res.status(200).send({ tracked: Boolean(entry), status: entry?.status ?? null, favorited: Boolean(favorite) });
+});
+
+// Solo los malId de lo que ya esta en la lista y en favoritos: con esto las tarjetas de
+// cualquier pagina saben su estado sin pedir uno por tarjeta.
+exports.ids = catchAsync(async (req, res) => {
+  const where = { accountId: req.sessionAccount.id };
+  const include = [{ model: Anime.Anime, as: "anime", attributes: ["malId"], required: true }];
+
+  const [watchlist, favorites] = await Promise.all([
+    Library.Watchlist.findAll({ where, attributes: ["id"], include }),
+    Library.Favorite.findAll({ where, attributes: ["id"], include }),
+  ]);
+
+  return res.status(200).send({
+    watchlist: watchlist.map((entry) => entry.anime.malId),
+    favorites: favorites.map((entry) => entry.anime.malId),
+  });
+});
+
 exports.favorites = catchAsync(async (req, res) => {
-  const favorites = await Library.Favorite.findAll({
+  const { page, limit, offset } = paginate(req.query);
+
+  const { count, rows } = await Library.Favorite.findAndCountAll({
     where: { accountId: req.sessionAccount.id },
     attributes: ["id", "createdAt"],
-    include: [{ model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS }],
-    order: [["createdAt", "DESC"]],
+    include: [visibleAnime(req)],
+    order: [["createdAt", "DESC"], ["id", "DESC"]],
+    limit,
+    offset,
   });
 
-  return res.status(200).send(favorites);
+  return res.status(200).send({ data: rows, pagination: meta({ page, limit, count }) });
 });
 
 exports.favorite = catchAsync(async (req, res) => {

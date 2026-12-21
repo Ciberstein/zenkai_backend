@@ -2,6 +2,7 @@ const Anime = require("../../models/anime.models");
 const { db } = require("../../database/config");
 const jikan = require("./jikan.service");
 const mal = require("./mal.service");
+const kitsu = require("./kitsu.service");
 const AppError = require("../../utils/appError");
 const syslog = require("../../utils/syslog.util");
 const { episodesFromJikan, fromMal, genresFromMal } = require("../../utils/anime.util");
@@ -13,7 +14,7 @@ const PAGE_SIZE = 25;
 // que gestiona el panel (featured, visible) ni el banner subido a mano.
 const UPDATABLE = [
   "title", "titleEnglish", "titleJapanese", "slug", "synopsis", "type", "status",
-  "episodesCount", "duration", "rating", "score", "season", "year", "image",
+  "episodesCount", "duration", "rating", "adult", "score", "season", "year", "image",
   "trailer", "studios", "rank", "popularity", "members", "favoritesCount",
   "scoredBy", "airedFrom", "airedTo", "broadcastDay", "origin", "titles", "syncedAt",
 ];
@@ -133,7 +134,7 @@ const EPISODES_PER_PAGE = 100;
 const backfill = async ({ onProgress = () => {}, maxPages = Infinity, source } = {}) => {
   const feed = source ? SOURCES[source] : await pickSource();
 
-  if (!feed) throw new AppError('No Jikan catalog endpoint is responding right now', 503);
+  if (!feed) throw new AppError('No Jikan catalog endpoint is responding right now', 502);
 
   const job = await state(feed.job);
 
@@ -233,22 +234,11 @@ const backfill = async ({ onProgress = () => {}, maxPages = Infinity, source } =
   }
 };
 
-// Trae la lista de episodios de un titulo. Jikan la pagina de 100 en 100, asi
-// que una serie larga cuesta varias peticiones.
-//
-// Con `resume` arranca en la ultima pagina que ya se tiene en vez de en la
-// primera: una serie larga en emision solo gana capitulos al final, y releer
-// las 10 paginas de One Piece cada vez gastaria la cuota de Jikan para nada.
-const syncEpisodes = async (anime, { resume = false } = {}) => {
+// Pagina a pagina de Jikan (100 por pagina), desde `page`. Devuelve las filas
+// en el formato de Jikan. Con ttl 0 los errores llegan crudos de axios.
+const fetchJikanEpisodes = async (anime, page) => {
   const collected = [];
-
-  let page = 1;
   let hasNext = true;
-
-  if (resume) {
-    const stored = await Anime.Episode.count({ where: { animeId: anime.id } });
-    page = Math.floor(stored / EPISODES_PER_PAGE) + 1;
-  }
 
   while (hasNext) {
     const payload = await jikan.request(`/anime/${anime.malId}/episodes`, { page }, 0);
@@ -258,18 +248,80 @@ const syncEpisodes = async (anime, { resume = false } = {}) => {
     page += 1;
   }
 
-  if (collected.length) {
-    await Anime.Episode.bulkCreate(
-      episodesFromJikan(anime.id, collected),
-      { updateOnDuplicate: ["title", "filler", "recap", "aired"] }
-    );
+  return collected;
+};
+
+// Si Jikan no responde (caido, sin red, 429 o 5xx) se pasa a Kitsu durante un
+// rato en vez de esperar el timeout en cada titulo. Un error de otro tipo (404,
+// o un fallo nuestro) no cuenta como caida.
+const JIKAN_DOWN_MS = 10 * 60 * 1000;
+let jikanDownUntil = 0;
+
+const statusOf = (err) => err.response?.status ?? err.statusCode;
+
+const isOutage = (err) => {
+  const status = statusOf(err);
+  return (err.isAxiosError && !err.response) || status === 429 || status >= 500;
+};
+
+const episodesFromKitsu = (animeId, list = []) =>
+  list.map((episode) => ({
+    animeId,
+    number: episode.number,
+    title: episode.title,
+    filler: false,
+    recap: false,
+    aired: episode.aired,
+  }));
+
+// Trae la lista de episodios de un titulo: de Jikan y, si no responde, de Kitsu.
+//
+// Con `resume` arranca donde ya se tiene la lista en vez de en el principio:
+// una serie larga en emision solo gana capitulos al final, y releer las 10
+// paginas de One Piece cada vez gastaria cuota para nada.
+const syncEpisodes = async (anime, { resume = false } = {}) => {
+  const stored = resume ? await Anime.Episode.count({ where: { animeId: anime.id } }) : 0;
+
+  let rows = null;
+  let fromKitsu = false;
+
+  if (Date.now() >= jikanDownUntil) {
+    try {
+      rows = episodesFromJikan(anime.id, await fetchJikanEpisodes(anime, Math.floor(stored / EPISODES_PER_PAGE) + 1));
+    } catch (err) {
+      if (statusOf(err) === 404) {
+        // Jikan no conoce el titulo: no tiene lista que traer. Se da por
+        // sincronizado (vacio) en vez de dejarlo pendiente, o se quedaria al
+        // frente de la cola en cada tanda y haria saltar el corte por fallos.
+        rows = [];
+      } else if (isOutage(err)) {
+        jikanDownUntil = Date.now() + JIKAN_DOWN_MS;
+        syslog.warn('EPISODES', `Jikan no responde (${err.code ?? statusOf(err)}): se usa Kitsu durante 10 min`);
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  if (!rows) {
+    rows = episodesFromKitsu(anime.id, await kitsu.episodes(anime.malId, { offset: stored }));
+    fromKitsu = true;
+  }
+
+  rows = await withoutEdited(anime.id, rows);
+
+  if (rows.length) {
+    await Anime.Episode.bulkCreate(rows, {
+      // Kitsu no sabe de relleno ni recap: no se pisan los que ya dio Jikan.
+      updateOnDuplicate: fromKitsu ? ["title", "aired"] : ["title", "filler", "recap", "aired"],
+    });
   }
 
   // Se marca aunque venga vacio (peliculas, OVAs de un solo episodio): si no,
   // el trabajo volveria a pedirlo eternamente.
   await anime.update({ episodesSyncedAt: new Date() });
 
-  return collected.length;
+  return rows.length;
 };
 
 // Bucle comun de las sincronizaciones de episodios: uno por uno, tolerante a
@@ -278,6 +330,9 @@ const syncEpisodeList = async (list, { resume = false, onProgress = () => {} } =
   let synced = 0;
   let episodes = 0;
   let consecutive = 0;
+  let failed = 0;
+  let aborted = false;
+  let lastError = null;
 
   for (const anime of list) {
     try {
@@ -288,16 +343,19 @@ const syncEpisodeList = async (list, { resume = false, onProgress = () => {} } =
       onProgress({ title: anime.title, count, synced, total: list.length });
     } catch (err) {
       consecutive += 1;
+      failed += 1;
+      lastError = err.message;
       onProgress({ title: anime.title, error: err.message, synced, total: list.length });
 
       if (consecutive >= MAX_CONSECUTIVE_FAILURES) {
+        aborted = true;
         onProgress({ aborted: true });
         break;
       }
     }
   }
 
-  return { synced, episodes, pending: list.length };
+  return { synced, episodes, pending: list.length, failed, aborted, lastError };
 };
 
 // Recorre el catalogo trayendo episodios, empezando por lo mas popular: es lo
@@ -307,7 +365,7 @@ const backfillEpisodes = async ({ maxTitles = 100, onProgress = () => {} } = {})
   const pending = await Anime.Anime.findAll({
     where: { episodesSyncedAt: null, visible: true },
     order: [db.literal('"popularity" ASC NULLS LAST')],
-    limit: maxTitles,
+    ...(Number.isFinite(maxTitles) ? { limit: maxTitles } : {}),
   });
 
   return syncEpisodeList(pending, { onProgress });
@@ -366,8 +424,19 @@ const refresh = async () => {
   return processed;
 };
 
+// Quita de la tanda los episodios que se corrigieron a mano, para que sincronizar no devuelva
+// el titulo o la fecha de Jikan/Kitsu.
+const withoutEdited = async (animeId, rows) => {
+  if (!rows.length) return rows;
+
+  const edited = await Anime.Episode.findAll({ where: { animeId, edited: true }, attributes: ["number"], raw: true });
+  const skip = new Set(edited.map((row) => row.number));
+
+  return skip.size ? rows.filter((row) => !skip.has(row.number)) : rows;
+};
+
 module.exports = {
-  BACKFILL_JOB, SOURCES, PAGE_SIZE, state, persistPage, persistGenres,
+  withoutEdited, BACKFILL_JOB, SOURCES, PAGE_SIZE, state, persistPage, persistGenres,
   pickSource, backfill, refresh, syncEpisodes, backfillEpisodes,
   refreshAiringEpisodes, restartBackfill,
 };

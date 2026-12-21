@@ -7,7 +7,11 @@ const catchAsync = require("../../utils/catchAsync");
 const { paginate } = require("../../utils/pagination.util");
 const query = require("../../utils/catalog.query.util");
 const { fromMal } = require("../../utils/anime.util");
+const AppError = require("../../utils/appError");
+const { canViewAdult } = require("../../utils/roles");
 const { Op } = require("sequelize");
+
+const thumbnails = require("../../services/modules/thumbnails.service");
 
 const { jikan, mal } = services;
 
@@ -17,7 +21,7 @@ const STALE_DAYS = 14;
 
 const CARD_ATTRS = [
   "id", "malId", "slug", "title", "titleEnglish", "image", "score", "type",
-  "episodesCount", "year", "season", "status", "popularity", "members",
+  "episodesCount", "year", "season", "status", "popularity", "members", "adult",
 ];
 
 const cards = (extra = []) => [...CARD_ATTRS, ...extra, [query.available, "available"]];
@@ -42,9 +46,13 @@ const pagination = ({ page, limit, count }) => {
 // filtros combinables y funcionando aunque MyAnimeList este caido.
 exports.search = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
+  if (req.query.adult === "only" && !canViewAdult(req.sessionAccount)) {
+    throw new AppError("Not found", 404);
+  }
+
   const { q, genres, type, status, year, season, min_score, order_by, sort } = req.query;
 
-  const where = { visible: true };
+  const where = { visible: true, ...query.adult(req.query.adult) };
 
   if (q) where[Op.or] = query.byQuery(q);
   if (type) where.type = { [Op.iLike]: type };
@@ -88,6 +96,8 @@ const card = (node) => ({
   title: node.title,
   image: node.main_picture?.large ?? node.main_picture?.medium ?? null,
   ...(node.relation ? { relation: node.relation } : {}),
+  ...(node.start_date ? { year: Number(node.start_date.slice(0, 4)) } : {}),
+  ...(node.media_type ? { type: node.media_type } : {}),
 });
 
 exports.anime = catchAsync(async (req, res) => {
@@ -106,27 +116,47 @@ exports.anime = catchAsync(async (req, res) => {
   const detail = await mal.anime(req.malId);
   const [created] = await Anime.Anime.upsert(fromMal(detail), { returning: true });
 
+  if (created.adult && !canViewAdult(req.sessionAccount)) {
+    throw new AppError("Anime not found", 404);
+  }
+
   return res.status(200).send({ ...created.toJSON(), mal_id: created.malId, available: false });
 });
 
 // Recomendaciones y relacionados salen de la misma peticion de la ficha, y no
 // se replican en base: son colas largas que no justifican el espacio.
-exports.recommendations = catchAsync(async (req, res) => {
-  const detail = await mal.anime(req.malId).catch(() => null);
-  if (!detail) return res.status(200).send([]);
-
-  const entries = [...mal.recommendations(detail), ...mal.related(detail)];
-
+// Se devuelve la fila local cuando existe (trae `available` y nuestro slug) y
+// la de MAL solo para lo que aun no este replicado.
+const resolve = async (entries) => {
   const local = await Anime.Anime.findAll({
     where: { malId: entries.map((entry) => entry.id), visible: true },
     attributes: cards(),
   });
 
-  // Se devuelve la fila local cuando existe (trae `available` y nuestro slug) y
-  // la de MAL solo para lo que aun no este replicado.
   const byMal = new Map(local.map((row) => [row.malId, row]));
 
-  return res.status(200).send(entries.map((entry) => byMal.get(entry.id) ?? card(entry)));
+  // El +18 no aparece como recomendacion ni relacionado de un titulo normal.
+  return entries.filter((entry) => !byMal.get(entry.id)?.adult).map((entry) => {
+    const row = byMal.get(entry.id);
+    if (!row) return card(entry);
+
+    return { ...row.toJSON(), mal_id: row.malId, ...(entry.relation ? { relation: entry.relation } : {}) };
+  });
+};
+
+exports.recommendations = catchAsync(async (req, res) => {
+  const detail = await mal.anime(req.malId).catch(() => null);
+  if (!detail) return res.status(200).send([]);
+
+  return res.status(200).send(await resolve(mal.recommendations(detail)));
+});
+
+// Secuelas, precuelas, peliculas, spin-offs... de la ficha, para saltar entre temporadas.
+exports.related = catchAsync(async (req, res) => {
+  const detail = await mal.anime(req.malId).catch(() => null);
+  if (!detail) return res.status(200).send([]);
+
+  return res.status(200).send(await resolve(mal.related(detail)));
 });
 
 // Unico dato de la ficha que sigue viniendo de Jikan: la API oficial ignora el
@@ -140,28 +170,61 @@ exports.characters = catchAsync(async (req, res) => {
 // Nuestra lista de episodios (la reproducible). El progreso se adjunta solo
 // para un usuario con sesion, para que la grilla pinte la barra de continuar
 // en una sola llamada.
+//
+// Sin `page` devuelve la lista entera (la usan el reproductor y los botones de anterior/siguiente).
+// Con `page` (y `limit`, `sort=desc` para los mas nuevos primero) devuelve una pagina:
+// `{ data, pagination, first, fillers }`, donde `first` es el numero del primer episodio de la serie
+// y `fillers` cuantos son de relleno. Con `filler=hide` la pagina (y `first`) no los incluye.
 exports.episodes = catchAsync(async (req, res) => {
-  const episodes = await Anime.Episode.findAll({
-    where: { animeId: req.anime.id, visible: true },
-    attributes: ["id", "number", "title", "thumbnail", "duration", "filler", "recap", "aired"],
-    order: [["number", "ASC"]],
-  });
+  const where = { animeId: req.anime.id, visible: true };
+  const attributes = ["id", "number", "title", "thumbnail", "duration", "filler", "recap", "aired"];
+  const paged = req.query.page !== undefined;
+  const direction = req.query.sort === "desc" ? "DESC" : "ASC";
 
-  if (!req.sessionAccount) return res.status(200).send(episodes);
+  let episodes;
+  let extra = {};
 
-  const history = await Library.History.findAll({
-    where: { accountId: req.sessionAccount.id, animeId: req.anime.id },
-    attributes: ["episodeId", "progress", "duration", "completed"],
-  });
+  if (paged) {
+    const { page, limit, offset } = paginate(req.query);
+    const shown = req.query.filler === "hide" ? { ...where, filler: { [Op.not]: true } } : where;
+    const [{ count, rows }, first, fillers] = await Promise.all([
+      Anime.Episode.findAndCountAll({ where: shown, attributes, order: [["number", direction]], limit, offset }),
+      Anime.Episode.min("number", { where: shown }),
+      Anime.Episode.count({ where: { ...where, filler: true } }),
+    ]);
 
-  const byEpisode = new Map(history.map((row) => [row.episodeId, row]));
+    episodes = rows;
+    extra = { pagination: pagination({ page, limit, count }), first: first ?? null, fillers };
+  } else {
+    episodes = await Anime.Episode.findAll({ where, attributes, order: [["number", "ASC"]] });
+  }
 
-  return res.status(200).send(
-    episodes.map((episode) => ({
+  // Episodios sin miniatura: se piden a Kitsu por detras (la proxima visita ya las tiene).
+  if (thumbnails.due(req.anime, episodes)) {
+    thumbnails.fillFromKitsu(Anime, req.anime).catch((err) => console.error(`[thumbnails] ${req.anime.malId}: ${err.message}`));
+  }
+
+  let data = episodes;
+
+  if (req.sessionAccount) {
+    const history = await Library.History.findAll({
+      where: {
+        accountId: req.sessionAccount.id,
+        animeId: req.anime.id,
+        ...(paged ? { episodeId: episodes.map((episode) => episode.id) } : {}),
+      },
+      attributes: ["episodeId", "progress", "duration", "completed"],
+    });
+
+    const byEpisode = new Map(history.map((row) => [row.episodeId, row]));
+
+    data = episodes.map((episode) => ({
       ...episode.toJSON(),
       history: byEpisode.get(episode.id) ?? null,
-    }))
-  );
+    }));
+  }
+
+  return res.status(200).send(paged ? { data, ...extra } : data);
 });
 
 exports.episode = catchAsync(async (req, res) => {
@@ -173,6 +236,17 @@ exports.episode = catchAsync(async (req, res) => {
       where: { active: true },
       required: false,
       attributes: ["id", "server", "url", "type", "quality", "language"],
+    }, {
+      model: Anime.Subtitle,
+      as: "subtitles",
+      where: { active: true },
+      required: false,
+      attributes: ["id", "language", "label", "url", "default"],
+    }, {
+      model: Anime.Segment,
+      as: "segments",
+      required: false,
+      attributes: ["type", "start", "end"],
     }],
   });
 
@@ -180,7 +254,14 @@ exports.episode = catchAsync(async (req, res) => {
     return res.status(404).send({ status: "error", message: "Episode not found" });
   }
 
-  if (!req.sessionAccount) return res.status(200).send(episode);
+  // La web es publica, el reproductor no: un invitado recibe los datos del episodio (titulo,
+  // miniatura…) pero ni las fuentes ni los subtitulos. `locked` le dice al frontend que muestre
+  // la invitacion a iniciar sesion en vez del reproductor.
+  if (!req.sessionAccount) {
+    const { sources, subtitles, segments, ...basic } = episode.toJSON();
+
+    return res.status(200).send({ ...basic, sources: [], subtitles: [], segments: [], locked: true });
+  }
 
   // Con sesion se adjunta lo que el reproductor necesita para retomar el
   // episodio donde se dejo y saber si ya se vio.

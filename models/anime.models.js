@@ -73,6 +73,14 @@ const Anime = db.define(
       allowNull: true,
       field: "rating",
     },
+    // +18 (clasificacion Rx o genero Hentai). Se guarda calculado para separarlo
+    // del catalogo normal con un simple filtro, sin joins en cada listado.
+    adult: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "adult",
+    },
     score: {
       type: DataTypes.FLOAT,
       allowNull: true,
@@ -184,6 +192,12 @@ const Anime = db.define(
     // Ultima vez que se trajo la lista de episodios de este titulo. Separada de
     // `syncedAt` porque son dos trabajos distintos: la ficha se refresca sola y
     // los episodios cuestan una peticion por titulo.
+    // Ultima vez que se pidieron a Kitsu las miniaturas de los episodios (ver thumbnails.service).
+    thumbnailsSyncedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+      field: "thumbnailsSyncedAt",
+    },
     episodesSyncedAt: {
       type: DataTypes.DATE,
       allowNull: true,
@@ -195,6 +209,7 @@ const Anime = db.define(
     schema: "anime",
     indexes: [
       { fields: ["score"] },
+      { fields: ["adult"] },
       { fields: ["popularity"] },
       { fields: ["year", "season"] },
       { fields: ["broadcastDay"] },
@@ -302,6 +317,13 @@ const Episode = db.define(
       allowNull: true,
       field: "aired",
     },
+    // Titulo o fecha corregidos a mano: las sincronizaciones con Jikan/Kitsu no los pisan.
+    edited: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "edited",
+    },
     visible: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
@@ -370,6 +392,71 @@ const Source = db.define(
     },
   },
   { tableName: "anime_sources", schema: "anime" }
+);
+
+// Pista de subtitulos de un episodio: un archivo de texto (WebVTT) por idioma
+// que el reproductor dibuja encima del video. Es independiente de las fuentes:
+// la misma pista sirve con cualquier calidad o servidor del episodio. Las pistas
+// de audio no se guardan aqui, viajan dentro del manifiesto HLS.
+const Subtitle = db.define(
+  "anime_subtitles",
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false, field: "id" },
+    episodeId: { type: DataTypes.INTEGER, allowNull: false, field: "episodeId" },
+    language: { type: DataTypes.STRING(12), allowNull: false, field: "language" },
+    label: { type: DataTypes.STRING, allowNull: false, field: "label" },
+    url: { type: DataTypes.TEXT, allowNull: false, field: "url" },
+    default: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: "default" },
+    active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true, field: "active" },
+  },
+  { tableName: "anime_subtitles", schema: "anime" }
+);
+
+// Tramo de un episodio que el reproductor ofrece saltar: la intro, el ending (creditos) o un
+// resumen del episodio anterior. Los tiempos son segundos del video publicado. `source` dice de
+// donde salio (manual | aniskip | detected) y `confidence` (0-1) cuanto fiarse de los
+// automaticos: lo manual nunca lo pisa una fuente automatica. Un tipo por episodio.
+const Segment = db.define(
+  "anime_segments",
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false, field: "id" },
+    episodeId: { type: DataTypes.INTEGER, allowNull: false, field: "episodeId" },
+    type: { type: DataTypes.STRING(12), allowNull: false, field: "type" },
+    start: { type: DataTypes.DOUBLE, allowNull: false, field: "start" },
+    end: { type: DataTypes.DOUBLE, allowNull: false, field: "end" },
+    source: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "manual", field: "source" },
+    confidence: { type: DataTypes.DOUBLE, allowNull: true, field: "confidence" },
+  },
+  {
+    tableName: "anime_segments",
+    schema: "anime",
+    indexes: [{ unique: true, fields: ["episodeId", "type"] }],
+  }
+);
+
+// Video subido desde el admin que espera (o esta pasando por) la conversion a HLS.
+// El navegador sube los archivos originales al bucket privado de subidas con URLs
+// firmadas; el worker los toma de ahi, los convierte, los publica y los borra.
+//   uploading  el navegador aun esta subiendo
+//   queued     subido, esperando al worker
+//   processing el worker lo esta convirtiendo
+//   done | error
+const Upload = db.define(
+  "anime_uploads",
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false, field: "id" },
+    episodeId: { type: DataTypes.INTEGER, allowNull: false, field: "episodeId" },
+    accountId: { type: DataTypes.INTEGER, allowNull: true, field: "accountId" },
+    status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "uploading", field: "status" },
+    // [{ kind: video|audio|sub, lang, name, key, size }]
+    files: { type: DataTypes.JSONB, allowNull: false, defaultValue: [], field: "files" },
+    // { server, language, audioLang }
+    options: { type: DataTypes.JSONB, allowNull: false, defaultValue: {}, field: "options" },
+    message: { type: DataTypes.TEXT, allowNull: true, field: "message" },
+    startedAt: { type: DataTypes.DATE, allowNull: true, field: "startedAt" },
+    finishedAt: { type: DataTypes.DATE, allowNull: true, field: "finishedAt" },
+  },
+  { tableName: "anime_uploads", schema: "anime" }
 );
 
 // Estado de los trabajos de sincronizacion. El backfill del catalogo entero
@@ -445,4 +532,4 @@ const SyncState = db.define(
   { tableName: "anime_sync_state", schema: "anime" }
 );
 
-module.exports = { Anime, Genre, AnimeGenre, Episode, Source, SyncState };
+module.exports = { Anime, Genre, AnimeGenre, Episode, Source, Subtitle, Segment, Upload, SyncState };
