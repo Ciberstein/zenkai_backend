@@ -25,6 +25,7 @@ const COLUMNS = [
   { schema: "anime", table: "anime_anime", column: "adult", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "library", table: "library_watchlist", column: "notifyOnReady", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "library", table: "library_watchlist", column: "notifiedAt", type: "TIMESTAMP WITH TIME ZONE" },
+  { schema: "library", table: "library_history", column: "hiddenFromResume", type: "BOOLEAN NOT NULL DEFAULT false" },
   // Doble factor y sesiones con dispositivo.
   { schema: "accounts", table: "accounts_accounts", column: "twoFactorEnabled", type: "BOOLEAN NOT NULL DEFAULT false" },
   { schema: "accounts", table: "accounts_accounts", column: "twoFactorSecret", type: "TEXT" },

@@ -77,6 +77,22 @@ the caller is logged in the response includes their `history`
 (`progress`, `duration`, `completed`) so the player can resume and mark episodes as
 watched. Guests get the plain episode.
 
+### Continue watching
+
+`GET /api/v1/me/history/resume` returns the latest visible unfinished episode
+per anime. To remove a title, send `PATCH /api/v1/me/history/resume/:animeId`
+with `{"hidden":true}` using the internal anime ID from that list. Send
+`{"hidden":false}` to undo. This only changes unfinished rows for the signed-in
+account and preserves progress and activity timestamps. Invalid input returns
+406 and a title with no unfinished history returns 404.
+
+The boot migration adds `library.library_history.hiddenFromResume` with default
+`false`. Deploy the API before the web client. A positive progress report to
+`POST /api/v1/me/history/progress` with `played: true` restores just that episode.
+Clients that omit the flag can still save progress.
+
+Run `node --test test/resume.test.js` with Node 24. The tests stub persistence.
+
 ## E-mail verification
 
 With `RESEND_API_KEY` and `MAIL_FROM` set, creating an account confirms the e-mail with a code:
