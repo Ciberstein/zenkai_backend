@@ -20,6 +20,11 @@ router.get("/resume",
   controllers.history.resume,
 );
 
+router.patch("/resume/:animeId",
+  middlewares.history.resumeVisibility,
+  controllers.history.setResumeHidden,
+);
+
 router.post("/progress",
   middlewares.history.progress,
   controllers.history.progress,

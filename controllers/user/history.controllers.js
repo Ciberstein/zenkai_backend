@@ -2,6 +2,7 @@ const Library = require("../../models/library.models");
 const Anime = require("../../models/anime.models");
 const App = require("../../models/app.models");
 const catchAsync = require("../../utils/catchAsync");
+const AppError = require("../../utils/appError");
 const { paginate, meta } = require("../../utils/pagination.util");
 
 const SEEN_PERCENT_FALLBACK = 85;
@@ -33,7 +34,7 @@ exports.history = catchAsync(async (req, res) => {
 // viewer never sees the same anime twice in the row.
 exports.resume = catchAsync(async (req, res) => {
   const rows = await Library.History.findAll({
-    where: { accountId: req.sessionAccount.id, completed: false },
+    where: { accountId: req.sessionAccount.id, completed: false, hiddenFromResume: false },
     attributes: ["id", "animeId", "progress", "duration", "updatedAt"],
     include: [
       { model: Anime.Anime, as: "anime", attributes: ["id", "malId", "slug", "title", "image"] },
@@ -52,6 +53,19 @@ exports.resume = catchAsync(async (req, res) => {
   return res.status(200).send(data.slice(0, Number(req.query.limit) || 12));
 });
 
+exports.setResumeHidden = catchAsync(async (req, res) => {
+  // Older unfinished episodes must not take the place of the dismissed card.
+  const [count] = await Library.History.update(
+    { hiddenFromResume: req.body.hidden },
+    {
+      where: { accountId: req.sessionAccount.id, animeId: Number(req.params.animeId), completed: false },
+      silent: true, // Preserve viewing order and activity statistics.
+    }
+  );
+  if (!count) throw new AppError("No unfinished episodes", 404);
+  return res.status(200).send({ hidden: req.body.hidden });
+});
+
 // The player calls this every few seconds, so it is a single upsert and the
 // completion flag is derived here instead of trusting the client.
 exports.progress = catchAsync(async (req, res) => {
@@ -67,7 +81,11 @@ exports.progress = catchAsync(async (req, res) => {
     defaults: { animeId: episode.animeId, progress, duration, completed },
   });
 
-  if (!created) await entry.update({ progress, duration, completed });
+  if (!created) {
+    const changes = { progress, duration, completed };
+    if (req.body.played === true && progress > 0) changes.hiddenFromResume = false;
+    await entry.update(changes);
+  }
 
   return res.status(200).send(entry);
 });

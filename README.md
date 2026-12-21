@@ -4,6 +4,12 @@ API REST de la plataforma de streaming de anime. Node + Express + Sequelize
 (PostgreSQL), con Redis como cache de la API publica de
 [Jikan](https://docs.api.jikan.moe) (MyAnimeList).
 
+## Continuar viendo
+
+Con sesión, `PATCH /api/v1/me/history/resume/:animeId` recibe `{"hidden":true}` para ocultar los episodios pendientes de la cuenta y `{"hidden":false}` para deshacer. Usar el ID interno del anime que devuelve el carrusel. El historial conserva el progreso y las fechas. Un reporte de progreso positivo con `played: true` reactiva ese episodio.
+
+Desplegar la API antes de la web. Al arrancar se agrega `hiddenFromResume` a `library.library_history` con valor inicial falso. Las pruebas con `node --test test/resume.test.js` usan datos en memoria.
+
 ## Arranque
 
 ```bash
