@@ -5,6 +5,7 @@ const syslog = require("../utils/syslog.util");
 // column introduced after a table already shipped goes here. Each entry is
 // idempotent — ADD COLUMN IF NOT EXISTS — and runs on every boot.
 const COLUMNS = [
+  { schema: "library", table: "library_history", column: "hiddenFromResume", type: "BOOLEAN NOT NULL DEFAULT false" },
   // Metricas y datos de emision incorporados al pasar el catalogo a local.
   { schema: "anime", table: "anime_anime", column: "rank", type: "INTEGER" },
   { schema: "anime", table: "anime_anime", column: "popularity", type: "INTEGER" },
