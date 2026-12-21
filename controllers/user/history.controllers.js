@@ -16,7 +16,7 @@ exports.history = catchAsync(async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
 
   const { count, rows } = await Library.History.findAndCountAll({
-    where: { accountId: req.sessionAccount.id },
+    where: { profileId: req.profile.id },
     attributes: ["id", "progress", "duration", "completed", "updatedAt"],
     include: [
       { model: Anime.Anime, as: "anime", attributes: ["id", "malId", "slug", "title", "image"] },
@@ -34,7 +34,7 @@ exports.history = catchAsync(async (req, res) => {
 // viewer never sees the same anime twice in the row.
 exports.resume = catchAsync(async (req, res) => {
   const rows = await Library.History.findAll({
-    where: { accountId: req.sessionAccount.id, completed: false, hiddenFromResume: false },
+    where: { profileId: req.profile.id, completed: false, hiddenFromResume: false },
     attributes: ["id", "animeId", "progress", "duration", "updatedAt"],
     include: [
       { model: Anime.Anime, as: "anime", attributes: ["id", "malId", "slug", "title", "image"] },
@@ -58,7 +58,7 @@ exports.setResumeHidden = catchAsync(async (req, res) => {
   const [count] = await Library.History.update(
     { hiddenFromResume: req.body.hidden },
     {
-      where: { accountId: req.sessionAccount.id, animeId: Number(req.params.animeId), completed: false },
+      where: { profileId: req.profile.id, animeId: Number(req.params.animeId), completed: false },
       silent: true, // Preserve viewing order and activity statistics.
     }
   );
@@ -77,8 +77,8 @@ exports.progress = catchAsync(async (req, res) => {
   const completed = Boolean(duration) && (progress / duration) * 100 >= threshold;
 
   const [entry, created] = await Library.History.findOrCreate({
-    where: { accountId: req.sessionAccount.id, episodeId: episode.id },
-    defaults: { animeId: episode.animeId, progress, duration, completed },
+    where: { profileId: req.profile.id, episodeId: episode.id },
+    defaults: { accountId: req.sessionAccount.id, animeId: episode.animeId, progress, duration, completed },
   });
 
   if (!created) {
@@ -92,14 +92,14 @@ exports.progress = catchAsync(async (req, res) => {
 
 exports.remove = catchAsync(async (req, res) => {
   await Library.History.destroy({
-    where: { id: req.params.id, accountId: req.sessionAccount.id },
+    where: { id: req.params.id, profileId: req.profile.id },
   });
 
   return res.status(200).send({ message: "Entry removed" });
 });
 
 exports.clear = catchAsync(async (req, res) => {
-  await Library.History.destroy({ where: { accountId: req.sessionAccount.id } });
+  await Library.History.destroy({ where: { profileId: req.profile.id } });
 
   return res.status(200).send({ message: "History cleared" });
 });

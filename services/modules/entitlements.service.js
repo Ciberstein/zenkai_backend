@@ -10,12 +10,17 @@ const FREE_MAX_HEIGHT = 720;
 // Dias que se mantiene el acceso tras un cobro fallido, mientras Stripe reintenta.
 const GRACE_DAYS = 3;
 
+// Perfiles que puede tener una cuenta.
+const PROFILES = { free: 1, premium: 3, premium_plus: 5 };
+
 const forAuthority = (authority) => {
   const level = Number(authority) || 0;
   const premium = level >= ROLES.PREMIUM;
+  const tier = level >= ROLES.ADULT ? "premium_plus" : premium ? "premium" : "free";
 
   return {
-    tier: level >= ROLES.ADULT ? "premium_plus" : premium ? "premium" : "free",
+    tier,
+    profiles: PROFILES[tier],                       // perfiles por cuenta
     maxHeight: premium ? null : FREE_MAX_HEIGHT,   // null = sin tope
     ai: premium,                                    // mejora de imagen con IA en el reproductor
     adult: level >= ROLES.ADULT,                    // biblioteca +18

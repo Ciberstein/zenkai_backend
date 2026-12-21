@@ -9,6 +9,7 @@ const ROLES = {
 };
 
 // La biblioteca +18 es un sitio aparte: solo la ve quien tiene el nivel ADULT o mayor.
-const canViewAdult = (account) => Number(account?.authority) >= ROLES.ADULT;
+// En un perfil infantil nunca, tenga la cuenta el rol que tenga (`account.profile` es el perfil activo).
+const canViewAdult = (account) => Number(account?.authority) >= ROLES.ADULT && !account?.profile?.isKids;
 
 module.exports = { ...ROLES, canViewAdult };

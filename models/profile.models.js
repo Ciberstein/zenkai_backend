@@ -14,8 +14,35 @@ const Profiles = db.define(
     accountId: {
       type: DataTypes.INTEGER,
       allowNull: false,
-      unique: true,
       field: "accountId",
+    },
+    // El perfil con el que se crea la cuenta: no se puede eliminar y es el que se usa si no se eligio otro.
+    isMain: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "isMain",
+    },
+    // Perfil infantil: nunca ve contenido +18 y no entra a los ajustes de la cuenta.
+    isKids: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "isKids",
+    },
+    // Hash scrypt del PIN (salt:hash). Nunca sale en una respuesta: su lectura normal devuelve
+    // undefined (asi tampoco sale al serializar un perfil incluido en otra consulta) y el servicio
+    // lo lee con getDataValue.
+    pinHash: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      field: "pinHash",
+      get() { return undefined; },
+    },
+    // Lo unico del PIN que sabe el cliente: si el perfil tiene uno.
+    hasPin: {
+      type: DataTypes.VIRTUAL,
+      get() { return Boolean(this.getDataValue("pinHash")); },
     },
     nickname: {
       type: DataTypes.STRING,
@@ -56,7 +83,11 @@ const Profiles = db.define(
       field: "preferences",
     },
   },
-  { tableName: "profile_profiles", schema: "profile" }
+  {
+    tableName: "profile_profiles",
+    schema: "profile",
+    indexes: [{ fields: ["accountId"] }],
+  }
 );
 
 module.exports = { Profiles };

@@ -34,6 +34,7 @@ exports.list = catchAsync(async (req, res) => {
         attributes: ["id", "username", "authority", "status"],
         include: [{ model: Profile.Profiles, as: "profile", attributes: ["nickname", "avatar"] }],
       },
+      { model: Profile.Profiles, as: "profile", attributes: ["id", "nickname", "avatar"] },
       { model: Anime.Anime, as: "anime", attributes: ["id", "malId", "title"] },
       { model: Anime.Episode, as: "episode", attributes: ["id", "number", "title"] },
     ],
@@ -42,7 +43,14 @@ exports.list = catchAsync(async (req, res) => {
     offset,
   });
 
-  return res.status(200).send({ data: rows, pagination: meta({ page, limit, count }) });
+  // El nombre y la foto son los del perfil que escribio el comentario.
+  const data = rows.map((row) => {
+    const item = row.toJSON();
+    if (item.account && item.profile) item.account.profile = item.profile;
+    return item;
+  });
+
+  return res.status(200).send({ data, pagination: meta({ page, limit, count }) });
 });
 
 // Quien modera no puede tocar el comentario de alguien con mas autoridad que el (un moderador no

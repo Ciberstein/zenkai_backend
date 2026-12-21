@@ -44,10 +44,18 @@ const init = () => {
 
   /* ACCOUNT RELATIONSHIPS */
 
+  // Una cuenta tiene varios perfiles. `profile` es siempre el principal (el que se crea con la
+  // cuenta); el perfil que se esta usando en cada peticion lo resuelve el middleware de sesion.
   Accounts.Account.hasOne(Profile.Profiles, {
     onDelete: 'CASCADE',
     foreignKey: 'accountId',
+    scope: { isMain: true },
     as: 'profile',
+  });
+  Accounts.Account.hasMany(Profile.Profiles, {
+    onDelete: 'CASCADE',
+    foreignKey: 'accountId',
+    as: 'profiles',
   });
   Profile.Profiles.belongsTo(Accounts.Account, {
     foreignKey: 'accountId',
@@ -270,6 +278,56 @@ const init = () => {
     onDelete: 'CASCADE',
     foreignKey: 'episodeId',
     as: 'comments',
+  });
+
+  Profile.Profiles.hasMany(Library.Watchlist, {
+    onDelete: 'CASCADE',
+    foreignKey: 'profileId',
+    as: 'watchlist',
+  });
+  Library.Watchlist.belongsTo(Profile.Profiles, {
+    foreignKey: 'profileId',
+    as: 'profile',
+  });
+
+  Profile.Profiles.hasMany(Library.Favorite, {
+    onDelete: 'CASCADE',
+    foreignKey: 'profileId',
+    as: 'favorites',
+  });
+  Library.Favorite.belongsTo(Profile.Profiles, {
+    foreignKey: 'profileId',
+    as: 'profile',
+  });
+
+  Profile.Profiles.hasMany(Library.History, {
+    onDelete: 'CASCADE',
+    foreignKey: 'profileId',
+    as: 'history',
+  });
+  Library.History.belongsTo(Profile.Profiles, {
+    foreignKey: 'profileId',
+    as: 'profile',
+  });
+
+  Profile.Profiles.hasMany(Library.Rating, {
+    onDelete: 'CASCADE',
+    foreignKey: 'profileId',
+    as: 'ratings',
+  });
+  Library.Rating.belongsTo(Profile.Profiles, {
+    foreignKey: 'profileId',
+    as: 'profile',
+  });
+
+  Profile.Profiles.hasMany(Library.Comment, {
+    onDelete: 'CASCADE',
+    foreignKey: 'profileId',
+    as: 'comments',
+  });
+  Library.Comment.belongsTo(Profile.Profiles, {
+    foreignKey: 'profileId',
+    as: 'profile',
   });
 
   /* END LIBRARY RELATIONSHIPS */

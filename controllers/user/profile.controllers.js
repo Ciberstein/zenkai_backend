@@ -7,14 +7,14 @@ const catchAsync = require("../../utils/catchAsync");
 const AppError = require("../../utils/appError");
 const LOG_ACTIONS = require("../../utils/log.actions");
 
+// Ficha de un perfil: la del que se esta usando o, con :id, la de otro (sus favoritos son visibles).
 exports.profile = catchAsync(async (req, res, next) => {
-  const id = req.params.id ?? req.sessionAccount.id;
+  const id = Number(req.params.id ?? req.profile.id);
 
-  const account = await Accounts.Account.findOne({
-    where: { id },
-    attributes: ["id", "username", "authority", "createdAt"],
+  const profile = await Profile.Profiles.findOne({
+    where: { id: id || 0 },
     include: [
-      { model: Profile.Profiles, as: "profile" },
+      { model: Accounts.Account, as: "account", attributes: ["id", "username", "authority", "createdAt"] },
       {
         as: 'favorites',
         model: Library.Favorite,
@@ -28,11 +28,13 @@ exports.profile = catchAsync(async (req, res, next) => {
     ],
   });
 
-  if (!account) {
+  if (!profile) {
     return next(new AppError(`Profile not found`, 404));
   }
 
-  return res.status(200).send(account);
+  const { account, favorites, ...data } = profile.toJSON();
+
+  return res.status(200).send({ ...account, profile: data, favorites });
 });
 
 // Foto de perfil: se sube a Cloudinary (zenkai/avatars), se guarda su URL y se borra la anterior.
@@ -43,7 +45,7 @@ exports.avatar = catchAsync(async (req, res) => {
     throw new AppError(`Image uploads are not configured`, 501);
   }
 
-  const profile = await Profile.Profiles.findOne({ where: { accountId: req.sessionAccount.id } });
+  const profile = req.target ?? req.profile;
 
   let url;
 
@@ -65,7 +67,7 @@ exports.avatar = catchAsync(async (req, res) => {
 });
 
 exports.removeAvatar = catchAsync(async (req, res) => {
-  const profile = await Profile.Profiles.findOne({ where: { accountId: req.sessionAccount.id } });
+  const profile = req.target ?? req.profile;
   const previous = profile.avatar;
 
   await profile.update({ avatar: null });
@@ -77,9 +79,7 @@ exports.removeAvatar = catchAsync(async (req, res) => {
 });
 
 exports.update = catchAsync(async (req, res) => {
-  const profile = await Profile.Profiles.findOne({
-    where: { accountId: req.sessionAccount.id },
-  });
+  const profile = req.target ?? req.profile;
 
   // Las preferencias llegan parciales (p. ej. solo los subtitulos): se funden con las que ya hay.
   if (req.payload.preferences) {

@@ -25,8 +25,9 @@ const notify = async () => {
         model: Accounts.Account,
         as: "account",
         attributes: ["id", "email", "username", "status"],
-        include: [{ model: Profile.Profiles, as: "profile", attributes: ["preferences"] }],
       },
+      // El aviso lo pidio un perfil: es el que decide si quiere el correo.
+      { model: Profile.Profiles, as: "profile", attributes: ["preferences"] },
       { model: Anime.Anime, as: "anime", attributes: ["id", "malId", "title", "titleEnglish"] },
     ],
   });
@@ -48,7 +49,7 @@ const notify = async () => {
     }
 
     // Lo desactivo en Ajustes: se queda pendiente por si lo vuelve a activar.
-    if (row.account.profile?.preferences?.emailAvailable === false) continue;
+    if (row.profile?.preferences?.emailAvailable === false) continue;
 
     const { subject, text, html } = templates.available({
       username: row.account.username,
