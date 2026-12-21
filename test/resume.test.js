@@ -39,11 +39,14 @@ beforeEach(t => {
 async function call(handler, request = {}) {
   let result;
   const res = { status() { return this; }, send(data) { result = data; } };
-  await handler({ sessionAccount: { id: 1 }, query: {}, ...request }, res, err => { throw err; });
+  await handler({ sessionAccount: { id: 1 }, query: {}, ...request }, res, err => { if (err) throw err; });
   return result;
 }
-const hide = (hidden = true, animeId = "10") =>
-  call(controller.setResumeHidden, { params: { animeId }, body: { hidden } });
+const hide = async (hidden = true, animeId = "10") => {
+  const request = { params: { animeId }, body: { hidden } };
+  const route = router.stack.find(layer => layer.route?.path === "/resume/:animeId").route;
+  for (const layer of route.stack) await call(layer.handle, request);
+};
 const ids = async (limit = 12) => (await call(controller.resume, { query: { limit } })).map(r => r.id);
 const play = (id, progress, played = true) => call(controller.progress, {
   episode: { id, animeId: 10, duration: 100 }, body: { progress, played },
@@ -74,6 +77,23 @@ test("invalid input and missing account history", async () => {
   rows = [row(4, 10, 2)];
   await assert.rejects(hide(), { statusCode: 404 });
   assert.equal(rows[0].hiddenFromResume, false);
+});
+
+test("history still includes hidden and completed episodes for this account", async t => {
+  await hide();
+  t.mock.method(History, "findAndCountAll", async ({ where }) => ({
+    count: matching(where).length, rows: matching(where),
+  }));
+  const history = await call(controller.history);
+  assert.deepEqual(history.data.map(item => item.id), [1, 2, 3, 5]);
+  assert.equal(history.pagination.total, 4);
+});
+
+test("default limit counts visible titles, not episodes", async () => {
+  rows = Array.from({ length: 14 }, (_, i) => row(i + 1, i + 1));
+  rows.push(row(15, 14));
+  await hide(true, "14");
+  assert.deepEqual((await call(controller.resume)).map(r => r.id), [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
 });
 
 test("a saved position alone cannot restore a title", async () => {
