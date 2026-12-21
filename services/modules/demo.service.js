@@ -14,7 +14,8 @@ const cloudinary = require("./cloudinary.service");
 const USERNAME = "demo";
 const EMAIL = "demo@zenkai.cyberstein.dev";
 
-const enabled = () => process.env.DEMO_ENABLED !== "false";
+// Solo existe en el entorno de desarrollo: sus datos son publicos, no deben estar en produccion.
+const enabled = () => process.env.NODE_ENV === "development" && process.env.DEMO_ENABLED !== "false";
 
 const HOURS = Math.max(1, Number(process.env.DEMO_RESET_HOURS) || 24);
 const INTERVAL_MS = HOURS * 60 * 60 * 1000;
