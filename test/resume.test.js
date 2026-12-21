@@ -10,7 +10,7 @@ const router = require("../routes/user/history.routes");
 
 let rows;
 const row = (id, animeId, accountId = 1, completed = false) => ({
-  id, accountId, animeId, episodeId: id, completed, progress: 25, duration: 100,
+  id, accountId, profileId: accountId, animeId, episodeId: id, completed, progress: 25, duration: 100,
   updatedAt: id, hiddenFromResume: false,
 });
 const matching = where => rows.filter(item =>
@@ -39,7 +39,7 @@ beforeEach(t => {
 async function call(handler, request = {}) {
   let result;
   const res = { status() { return this; }, send(data) { result = data; } };
-  await handler({ sessionAccount: { id: 1 }, query: {}, ...request }, res, err => { if (err) throw err; });
+  await handler({ sessionAccount: { id: 1 }, profile: { id: 1 }, query: {}, ...request }, res, err => { if (err) throw err; });
   return result;
 }
 const hide = async (hidden = true, animeId = "10") => {

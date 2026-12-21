@@ -2,6 +2,7 @@ const Accounts = require("./accounts.models");
 const Profile = require("./profile.models");
 const Anime = require("./anime.models");
 const Library = require("./library.models");
+const Manga = require("./manga.models");
 const App = require("./app.models");
 const Billing = require("./billing.models");
 
@@ -332,6 +333,34 @@ const init = () => {
 
   /* END LIBRARY RELATIONSHIPS */
 
+
+  /* MANGA RELATIONSHIPS */
+
+  Manga.Manga.belongsToMany(Manga.Genre, { through: Manga.MangaGenre, foreignKey: 'mangaId', otherKey: 'genreId', as: 'genres' });
+  Manga.Genre.belongsToMany(Manga.Manga, { through: Manga.MangaGenre, foreignKey: 'genreId', otherKey: 'mangaId', as: 'manga' });
+
+  Manga.Manga.hasMany(Manga.Chapter, { onDelete: 'CASCADE', foreignKey: 'mangaId', as: 'chapters' });
+  Manga.Chapter.belongsTo(Manga.Manga, { foreignKey: 'mangaId', as: 'manga' });
+
+  Manga.Chapter.hasMany(Manga.Page, { onDelete: 'CASCADE', foreignKey: 'chapterId', as: 'pages' });
+  Manga.Page.belongsTo(Manga.Chapter, { foreignKey: 'chapterId', as: 'chapter' });
+
+  // Biblioteca de lectura: por perfil (se borra con el), con la cuenta para saber de quien es.
+  for (const model of [Library.ReadList, Library.ReadFavorite, Library.ReadHistory, Library.ReadRating, Library.ReadComment]) {
+    Accounts.Account.hasMany(model, { onDelete: 'CASCADE', foreignKey: 'accountId' });
+    model.belongsTo(Accounts.Account, { foreignKey: 'accountId', as: 'account' });
+    Profile.Profiles.hasMany(model, { onDelete: 'CASCADE', foreignKey: 'profileId' });
+    model.belongsTo(Profile.Profiles, { foreignKey: 'profileId', as: 'profile' });
+    Manga.Manga.hasMany(model, { onDelete: 'CASCADE', foreignKey: 'mangaId' });
+    model.belongsTo(Manga.Manga, { foreignKey: 'mangaId', as: 'manga' });
+  }
+
+  for (const model of [Library.ReadHistory, Library.ReadComment]) {
+    Manga.Chapter.hasMany(model, { onDelete: 'CASCADE', foreignKey: 'chapterId' });
+    model.belongsTo(Manga.Chapter, { foreignKey: 'chapterId', as: 'chapter' });
+  }
+
+  /* END MANGA RELATIONSHIPS */
 };
 
 module.exports = init;

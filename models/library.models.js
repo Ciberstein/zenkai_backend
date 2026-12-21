@@ -236,4 +236,71 @@ const Comment = db.define(
   { tableName: "library_comments", schema: "library", indexes: [{ fields: ["profileId"] }] }
 );
 
-module.exports = { Watchlist, Favorite, History, Rating, Comment };
+// ─── Manga ────────────────────────────────────────────────────────────────────
+// La biblioteca de lectura es aparte de la de anime (otras tablas) pero igual de personal: cada perfil
+// tiene la suya. Mismo patron que arriba, cambiando animeId/episodeId por mangaId/chapterId.
+
+const own = {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false },
+  accountId: { type: DataTypes.INTEGER, allowNull: false },
+  profileId: { type: DataTypes.INTEGER, allowNull: false },
+  mangaId: { type: DataTypes.INTEGER, allowNull: false },
+};
+
+const ReadList = db.define(
+  "library_manga_list",
+  {
+    ...own,
+    status: {
+      type: DataTypes.ENUM('reading', 'planned', 'completed', 'on_hold', 'dropped'),
+      allowNull: false,
+      defaultValue: 'planned',
+    },
+  },
+  { tableName: "library_manga_list", schema: "library", indexes: [{ unique: true, fields: ["profileId", "mangaId"] }] }
+);
+
+const ReadFavorite = db.define(
+  "library_manga_favorites",
+  { ...own },
+  { tableName: "library_manga_favorites", schema: "library", indexes: [{ unique: true, fields: ["profileId", "mangaId"] }] }
+);
+
+// Una fila por (perfil, capitulo), que se actualiza al avanzar. Su fecha de creacion es tambien lo que
+// cuenta para el limite diario de capitulos del plan gratuito.
+const ReadHistory = db.define(
+  "library_manga_history",
+  {
+    ...own,
+    chapterId: { type: DataTypes.INTEGER, allowNull: false },
+    // Ultima pagina vista (1 es la primera) y total de paginas en ese momento.
+    page: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+    pages: { type: DataTypes.INTEGER, allowNull: true },
+    completed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    hiddenFromResume: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  },
+  {
+    tableName: "library_manga_history",
+    schema: "library",
+    indexes: [{ unique: true, fields: ["profileId", "chapterId"] }, { fields: ["accountId", "createdAt"] }],
+  }
+);
+
+const ReadRating = db.define(
+  "library_manga_ratings",
+  { ...own, score: { type: DataTypes.INTEGER, allowNull: false } },
+  { tableName: "library_manga_ratings", schema: "library", indexes: [{ unique: true, fields: ["profileId", "mangaId"] }] }
+);
+
+const ReadComment = db.define(
+  "library_manga_comments",
+  {
+    ...own,
+    chapterId: { type: DataTypes.INTEGER, allowNull: true },
+    body: { type: DataTypes.TEXT, allowNull: false },
+    spoiler: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  },
+  { tableName: "library_manga_comments", schema: "library", indexes: [{ fields: ["profileId"] }, { fields: ["mangaId"] }] }
+);
+
+module.exports = { Watchlist, Favorite, History, Rating, Comment, ReadList, ReadFavorite, ReadHistory, ReadRating, ReadComment };

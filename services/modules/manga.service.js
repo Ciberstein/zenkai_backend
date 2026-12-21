@@ -1,0 +1,149 @@
+const { Op } = require("sequelize");
+const Manga = require("../../models/manga.models");
+const Library = require("../../models/library.models");
+const mal = require("./mal.service");
+const entitlements = require("./entitlements.service");
+const AppError = require("../../utils/appError");
+const syslog = require("../../utils/syslog.util");
+const { fromMal, genresFromMal } = require("../../utils/manga.util");
+
+// Campos que una resincronizacion sobrescribe. No incluye lo que gestiona el panel (`visible`) ni el
+// sentido de lectura, que se puede corregir a mano.
+const UPDATABLE = [
+  "title", "titleEnglish", "titleJapanese", "slug", "synopsis", "type", "status", "volumes",
+  "chaptersCount", "authors", "serialization", "adult", "score", "rank", "popularity", "members",
+  "scoredBy", "year", "publishedFrom", "publishedTo", "image", "titles", "syncedAt",
+];
+
+// ─── Catalogo (espejo de MyAnimeList) ────────────────────────────────────────
+
+const persistGenres = async (items) => {
+  const seen = new Map();
+
+  for (const item of items) {
+    for (const genre of genresFromMal(item)) {
+      if (!seen.has(genre.malId)) seen.set(genre.malId, genre);
+    }
+  }
+
+  if (!seen.size) return new Map();
+
+  await Manga.Genre.bulkCreate([...seen.values()], { ignoreDuplicates: true });
+
+  const rows = await Manga.Genre.findAll({ where: { malId: [...seen.keys()] } });
+  return new Map(rows.map((row) => [row.malId, row.id]));
+};
+
+// Un lote = una pagina de MAL (hasta 500 entradas) en un solo INSERT ... ON CONFLICT DO UPDATE.
+const persistPage = async (items) => {
+  const mapped = items.map((item) => ({ item, row: fromMal(item) })).filter(({ row }) => row.malId && row.title);
+  if (!mapped.length) return 0;
+
+  const bySlug = new Map(mapped.map(({ row }) => [row.slug, row]));
+  await Manga.Manga.bulkCreate([...bySlug.values()], { updateOnDuplicate: UPDATABLE });
+
+  const stored = await Manga.Manga.findAll({ where: { malId: mapped.map(({ row }) => row.malId) }, attributes: ["id", "malId"] });
+  const idByMal = new Map(stored.map((row) => [row.malId, row.id]));
+  const genreIds = await persistGenres(items);
+
+  const links = [];
+  for (const { item, row } of mapped) {
+    const mangaId = idByMal.get(row.malId);
+    if (!mangaId) continue;
+
+    for (const genre of genresFromMal(item)) {
+      const genreId = genreIds.get(genre.malId);
+      if (genreId) links.push({ mangaId, genreId });
+    }
+  }
+
+  if (links.length) await Manga.MangaGenre.bulkCreate(links, { ignoreDuplicates: true });
+
+  return mapped.length;
+};
+
+// Catalogo completo: el ranking global es la unica via para enumerarlo. Una pagina que falla se
+// reintenta una vez; si vuelve a fallar se salta y se anota, para que un hipo de MAL no tire el barrido.
+const sync = async ({ maxPages = Infinity, onProgress = () => {} } = {}) => {
+  let processed = 0;
+  let failed = 0;
+  let page = 1;
+
+  for (; page <= maxPages; page += 1) {
+    let result = null;
+
+    for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
+      try {
+        result = await mal.mangaRanking({ offset: (page - 1) * mal.PAGE_SIZE });
+      } catch (err) {
+        if (attempt) syslog.warn('MANGA SYNC', `pagina ${page} omitida: ${err.message}`);
+      }
+    }
+
+    if (!result) {
+      failed += 1;
+      if (failed >= 5) throw new AppError("MyAnimeList no responde: el barrido de manga se detuvo", 502);
+      continue;
+    }
+
+    processed += await persistPage(result.items);
+    onProgress({ page, processed });
+
+    if (!result.hasNext) break;
+  }
+
+  return { processed, failed, pages: page };
+};
+
+// Lo que cambia a diario: lo mas popular y los mejor valorados.
+const refresh = async () => {
+  let processed = 0;
+
+  for (const type of ['bypopularity', 'manga', 'manhwa']) {
+    try {
+      const { items } = await mal.mangaRanking({ type, limit: 200 });
+      processed += await persistPage(items);
+    } catch (err) {
+      syslog.warn('MANGA REFRESH', `${type} omitido: ${err.message}`);
+    }
+  }
+
+  return processed;
+};
+
+// ─── Lectura ─────────────────────────────────────────────────────────────────
+
+const startOfDay = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+// ¿Sigue siendo exclusivo (acceso adelantado) para este lector?
+const isEarly = (chapter, account, now = new Date()) =>
+  Boolean(chapter.earlyUntil) && new Date(chapter.earlyUntil) > now && !entitlements.forAuthority(account?.authority).early;
+
+// Abre un capitulo para un lector con sesion. Aplica el limite diario del plan: un capitulo ya abierto
+// por el perfil no vuelve a contar, y uno nuevo solo se abre si queda cupo hoy. Devuelve la fila de historial.
+const open = async ({ account, profile, manga, chapter }) => {
+  const where = { profileId: profile.id, chapterId: chapter.id };
+  const existing = await Library.ReadHistory.findOne({ where });
+  if (existing) return existing;
+
+  const { chaptersPerDay } = entitlements.forAuthority(account.authority);
+
+  if (chaptersPerDay !== null) {
+    const since = startOfDay();
+    const used = await Library.ReadHistory.count({ where: { accountId: account.id, createdAt: { [Op.gte]: since } } });
+
+    if (used >= chaptersPerDay) {
+      // El cupo se renueva a las 00:00 UTC.
+      throw new AppError(`Alcanzaste el limite de ${chaptersPerDay} capitulos nuevos al dia del plan gratuito`, 403, "CHAPTER_LIMIT");
+    }
+  }
+
+  const [entry] = await Library.ReadHistory.findOrCreate({
+    where,
+    defaults: { accountId: account.id, mangaId: manga.id, page: 1, pages: chapter.pageCount },
+  });
+
+  return entry;
+};
+
+module.exports = { UPDATABLE, persistPage, sync, refresh, isEarly, open, startOfDay };

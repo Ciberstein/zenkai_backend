@@ -124,6 +124,11 @@ const rebuild = async () => {
       Library.History.destroy({ where, transaction }),
       Library.Rating.destroy({ where, transaction }),
       Library.Comment.destroy({ where, transaction }),
+      Library.ReadList.destroy({ where, transaction }),
+      Library.ReadFavorite.destroy({ where, transaction }),
+      Library.ReadHistory.destroy({ where, transaction }),
+      Library.ReadRating.destroy({ where, transaction }),
+      Library.ReadComment.destroy({ where, transaction }),
     ]);
 
     // Perfiles: se borran TODOS los de la cuenta (los que creo quien la uso, con su PIN y su foto) y

@@ -13,6 +13,9 @@ const GRACE_DAYS = 3;
 // Perfiles que puede tener una cuenta.
 const PROFILES = { free: 1, premium: 3, premium_plus: 5 };
 
+// Capitulos de manga nuevos que puede abrir al dia el plan gratuito (null = sin limite).
+const FREE_CHAPTERS_PER_DAY = 5;
+
 const forAuthority = (authority) => {
   const level = Number(authority) || 0;
   const premium = level >= ROLES.PREMIUM;
@@ -21,6 +24,8 @@ const forAuthority = (authority) => {
   return {
     tier,
     profiles: PROFILES[tier],                       // perfiles por cuenta
+    chaptersPerDay: premium ? null : FREE_CHAPTERS_PER_DAY, // manga: capitulos nuevos al dia
+    early: level >= ROLES.ADULT,                    // manga: acceso adelantado a capitulos nuevos
     maxHeight: premium ? null : FREE_MAX_HEIGHT,   // null = sin tope
     ai: premium,                                    // mejora de imagen con IA en el reproductor
     adult: level >= ROLES.ADULT,                    // biblioteca +18
@@ -59,4 +64,4 @@ const summary = (subscription) =>
     }
     : null;
 
-module.exports = { FREE_MAX_HEIGHT, GRACE_DAYS, forAuthority, grants, effectiveAuthority, summary };
+module.exports = { FREE_CHAPTERS_PER_DAY, FREE_MAX_HEIGHT, GRACE_DAYS, forAuthority, grants, effectiveAuthority, summary };
