@@ -202,7 +202,7 @@ exports.related = catchAsync(async (req, res) => {
 // son de acceso adelantado y `locked` los que este lector todavia no puede abrir.
 exports.chapters = catchAsync(async (req, res) => {
   const where = { mangaId: req.manga.id, visible: true };
-  const attributes = ["id", "number", "language", "title", "volume", "pageCount", "publishedAt", "earlyUntil"];
+  const attributes = ["id", "number", "language", "languageLabel", "title", "volume", "pageCount", "publishedAt", "earlyUntil"];
   // Idiomas con capitulos publicados (siempre todos, aunque se filtre por uno) y filtro opcional `?language=`.
   const languages = (await Manga.Chapter.findAll({ where, attributes: ["language"], group: ["language"], order: [["language", "ASC"]], raw: true })).map((row) => row.language);
   const wanted = service.languageOf(req.query.language);
@@ -267,10 +267,10 @@ exports.chapter = catchAsync(async (req, res) => {
     const [previous, next, translations] = await Promise.all([
       Manga.Chapter.findOne({ where: { ...same, number: { [Op.lt]: chapter.number } }, attributes: ["number"], order: [["number", "DESC"]] }),
       Manga.Chapter.findOne({ where: { ...same, number: { [Op.gt]: chapter.number } }, attributes: ["number"], order: [["number", "ASC"]] }),
-      Manga.Chapter.findAll({ where: { mangaId: req.manga.id, visible: true, number: chapter.number }, attributes: ["language"], order: [["language", "ASC"]], raw: true }),
+      Manga.Chapter.findAll({ where: { mangaId: req.manga.id, visible: true, number: chapter.number }, attributes: ["language", "languageLabel"], order: [["language", "ASC"]], raw: true }),
     ]);
 
-    return { previous: previous?.number ?? null, next: next?.number ?? null, translations: translations.map((row) => row.language) };
+    return { previous: previous?.number ?? null, next: next?.number ?? null, translations: translations.map((row) => ({ language: row.language, label: row.languageLabel })) };
   };
 
   const { pages, earlyUntil, ...basic } = chapter.toJSON();

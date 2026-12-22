@@ -78,6 +78,7 @@ const Chapter = db.define(
     // Idioma de las paginas (codigo como en las pistas de anime: "es", "en", "es-419"...). El mismo numero puede
     // existir en varios idiomas; los que ya estaban subidos son en español.
     language: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "es" },
+    languageLabel: { type: DataTypes.STRING(80), allowNull: true },   // nombre visible del idioma; vacio = el de su codigo
     title: { type: DataTypes.STRING, allowNull: true },
     volume: { type: DataTypes.INTEGER, allowNull: true },
     pageCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
