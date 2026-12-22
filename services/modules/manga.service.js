@@ -178,7 +178,7 @@ const languageOf = (value) => {
   return /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(code) ? code : null;
 };
 
-// Capitulo publicado por numero e idioma. Sin idioma: el español si existe y si no el primero que haya.
+// Capitulo publicado por numero e idioma. Sin idioma: el principal del manga, si no el español y si no el primero que haya.
 // `options` admite `include` y `order` de Sequelize.
 const findChapter = async (mangaId, number, language, options = {}) => {
   const where = { mangaId, number, visible: true };
@@ -189,7 +189,10 @@ const findChapter = async (mangaId, number, language, options = {}) => {
   const available = (await Manga.Chapter.findAll({ where, attributes: ["language"], order: [["language", "ASC"]] })).map((row) => row.language);
   if (!available.length) return null;
 
-  return Manga.Chapter.findOne({ where: { ...where, language: available.includes(DEFAULT_LANGUAGE) ? DEFAULT_LANGUAGE : available[0] }, ...options });
+  const principal = (await Manga.Manga.findByPk(mangaId, { attributes: ["defaultLanguage"], raw: true }))?.defaultLanguage;
+  const pick = [principal, DEFAULT_LANGUAGE].find((code) => code && available.includes(code)) ?? available[0];
+
+  return Manga.Chapter.findOne({ where: { ...where, language: pick }, ...options });
 };
 
 module.exports = { syncList, UPDATABLE, DEFAULT_LANGUAGE, languageOf, findChapter, persistPage, sync, refresh, isEarly, open, startOfDay };

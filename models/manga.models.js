@@ -37,6 +37,8 @@ const Manga = db.define(
     titles: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     // Sentido de lectura por defecto: `rtl` (manga, de derecha a izquierda) o `ltr` (manhwa, manhua, comics).
     readingDirection: { type: DataTypes.ENUM("rtl", "ltr"), allowNull: false, defaultValue: "rtl" },
+    // Idioma principal: el que se abre por defecto (si el lector no tiene uno recordado). Nulo: español o el primero.
+    defaultLanguage: { type: DataTypes.STRING(16), allowNull: true },
     // Oculto desde el panel: para la web es como si no existiera.
     visible: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     syncedAt: { type: DataTypes.DATE, allowNull: true },

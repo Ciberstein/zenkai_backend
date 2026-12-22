@@ -48,6 +48,7 @@ const COLUMNS = [
   // Los capitulos de manga pasan a tener idioma: los existentes son en español.
   { schema: "manga", table: "manga_chapters", column: "language", type: "VARCHAR(16) NOT NULL DEFAULT 'es'" },
   { schema: "manga", table: "manga_chapters", column: "languageLabel", type: "VARCHAR(80)" },
+  { schema: "manga", table: "manga_manga", column: "defaultLanguage", type: "VARCHAR(16)" },
   { schema: "library", table: "library_comments", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
 ];
 
