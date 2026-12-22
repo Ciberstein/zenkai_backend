@@ -154,7 +154,7 @@ exports.uncomment = catchAsync(async (req, res) => {
 
 const HISTORY_INCLUDE = (req) => [
   { ...visibleManga(req), attributes: ["id", "malId", "slug", "title", "image", "readingDirection"] },
-  { model: Manga.Chapter, as: "chapter", attributes: ["id", "number", "title", "pageCount"] },
+  { model: Manga.Chapter, as: "chapter", attributes: ["id", "number", "language", "title", "pageCount"] },
 ];
 
 exports.history = catchAsync(async (req, res) => {

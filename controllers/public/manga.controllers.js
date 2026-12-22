@@ -17,7 +17,7 @@ const { mal, manga: service } = services;
 const STALE_DAYS = 14;
 
 // Marca si la obra ya tiene algun capitulo publicado, y cuantos.
-const published = `(SELECT COUNT(*) FROM "manga"."manga_chapters" c WHERE c."mangaId" = "manga_manga"."id" AND c."visible" = true)`;
+const published = `(SELECT COUNT(DISTINCT c."number") FROM "manga"."manga_chapters" c WHERE c."mangaId" = "manga_manga"."id" AND c."visible" = true)`;
 
 const CARD_ATTRS = [
   "id", "malId", "slug", "title", "titleEnglish", "image", "score", "type", "chaptersCount",
@@ -128,7 +128,7 @@ const revalidate = async (manga) => {
 
 const counts = async (mangaId) => {
   const [chaptersAvailable] = await Promise.all([
-    Manga.Chapter.count({ where: { mangaId, visible: true } }),
+    Manga.Chapter.count({ where: { mangaId, visible: true }, distinct: true, col: "number" }),
   ]);
 
   return { chaptersAvailable, available: chaptersAvailable > 0 };
@@ -202,7 +202,11 @@ exports.related = catchAsync(async (req, res) => {
 // son de acceso adelantado y `locked` los que este lector todavia no puede abrir.
 exports.chapters = catchAsync(async (req, res) => {
   const where = { mangaId: req.manga.id, visible: true };
-  const attributes = ["id", "number", "title", "volume", "pageCount", "publishedAt", "earlyUntil"];
+  const attributes = ["id", "number", "language", "title", "volume", "pageCount", "publishedAt", "earlyUntil"];
+  // Idiomas con capitulos publicados (siempre todos, aunque se filtre por uno) y filtro opcional `?language=`.
+  const languages = (await Manga.Chapter.findAll({ where, attributes: ["language"], group: ["language"], order: [["language", "ASC"]], raw: true })).map((row) => row.language);
+  const wanted = service.languageOf(req.query.language);
+  if (wanted) where.language = wanted;
   const direction = req.query.sort === "desc" ? "DESC" : "ASC";
   const paged = req.query.page !== undefined;
 
@@ -218,7 +222,7 @@ exports.chapters = catchAsync(async (req, res) => {
     ]);
 
     chapters = rows;
-    extra = { pagination: pagination({ page, limit, count }), first: first ?? null, last: last ?? null };
+    extra = { pagination: pagination({ page, limit, count }), first: first ?? null, last: last ?? null, languages };
   } else {
     chapters = await Manga.Chapter.findAll({ where, attributes, order: [["number", direction]] });
   }
@@ -239,14 +243,16 @@ exports.chapters = catchAsync(async (req, res) => {
     return { ...rest, early, earlyUntil: early ? earlyUntil : null, history: byChapter.get(chapter.id) ?? null };
   });
 
+  // Sin paginar se sigue devolviendo la lista a secas; los idiomas disponibles van en una cabecera.
+  if (!paged) res.set("X-Manga-Languages", languages.join(","));
+
   return res.status(200).send(paged ? { data, ...extra } : data);
 });
 
 // Un capitulo con sus paginas. La web es publica, el lector no: un invitado recibe los datos del capitulo pero
 // no las paginas (`locked`). El acceso adelantado y el limite diario del plan gratuito tambien lo bloquean.
 exports.chapter = catchAsync(async (req, res) => {
-  const chapter = await Manga.Chapter.findOne({
-    where: { mangaId: req.manga.id, number: req.number, visible: true },
+  const chapter = await service.findChapter(req.manga.id, req.number, req.query.language, {
     include: [{ model: Manga.Page, as: "pages", attributes: ["number", "url", "width", "height"], required: false }],
     order: [[{ model: Manga.Page, as: "pages" }, "number", "ASC"]],
   });
@@ -255,13 +261,16 @@ exports.chapter = catchAsync(async (req, res) => {
     return res.status(404).send({ status: "error", message: "Chapter not found" });
   }
 
+  // Anterior y siguiente, en el mismo idioma que se esta leyendo; `translations` son los idiomas de este numero.
   const neighbours = async () => {
-    const [previous, next] = await Promise.all([
-      Manga.Chapter.findOne({ where: { mangaId: req.manga.id, visible: true, number: { [Op.lt]: chapter.number } }, attributes: ["number"], order: [["number", "DESC"]] }),
-      Manga.Chapter.findOne({ where: { mangaId: req.manga.id, visible: true, number: { [Op.gt]: chapter.number } }, attributes: ["number"], order: [["number", "ASC"]] }),
+    const same = { mangaId: req.manga.id, visible: true, language: chapter.language };
+    const [previous, next, translations] = await Promise.all([
+      Manga.Chapter.findOne({ where: { ...same, number: { [Op.lt]: chapter.number } }, attributes: ["number"], order: [["number", "DESC"]] }),
+      Manga.Chapter.findOne({ where: { ...same, number: { [Op.gt]: chapter.number } }, attributes: ["number"], order: [["number", "ASC"]] }),
+      Manga.Chapter.findAll({ where: { mangaId: req.manga.id, visible: true, number: chapter.number }, attributes: ["language"], order: [["language", "ASC"]], raw: true }),
     ]);
 
-    return { previous: previous?.number ?? null, next: next?.number ?? null };
+    return { previous: previous?.number ?? null, next: next?.number ?? null, translations: translations.map((row) => row.language) };
   };
 
   const { pages, earlyUntil, ...basic } = chapter.toJSON();
