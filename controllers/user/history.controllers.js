@@ -1,6 +1,7 @@
 const Library = require("../../models/library.models");
 const Anime = require("../../models/anime.models");
 const App = require("../../models/app.models");
+const lists = require("../../services/modules/lists.service");
 const catchAsync = require("../../utils/catchAsync");
 const AppError = require("../../utils/appError");
 const { paginate, meta } = require("../../utils/pagination.util");
@@ -86,6 +87,8 @@ exports.progress = catchAsync(async (req, res) => {
     if (req.body.played === true && progress > 0) changes.hiddenFromResume = false;
     await entry.update(changes);
   }
+
+  await lists.syncAnime({ profile: req.profile, animeId: episode.animeId, completed });
 
   return res.status(200).send(entry);
 });

@@ -146,6 +146,30 @@ const open = async ({ account, profile, manga, chapter }) => {
   return entry;
 };
 
+// Estado automatico de la lista de lectura: al leer pasa a "Leyendo" y, si la obra ya termino de publicarse y el
+// perfil leyo todos sus capitulos, a "Completado". Solo toca obras que el perfil ya tiene en su lista.
+const syncList = async ({ profile, manga, completed = false }) => {
+  const entry = await Library.ReadList.findOne({ where: { profileId: profile.id, mangaId: manga.id } });
+  if (!entry || (entry.status === "reading" && !completed)) return entry;
+
+  let status = "reading";
+
+  if (completed && manga.status === "Finished") {
+    const [total, done] = await Promise.all([
+      Manga.Chapter.count({ where: { mangaId: manga.id, visible: true }, distinct: true, col: "number" }),
+      Library.ReadHistory.findAll({
+        where: { profileId: profile.id, mangaId: manga.id, completed: true },
+        include: [{ model: Manga.Chapter, as: "chapter", attributes: ["number"], where: { visible: true }, required: true }],
+      }),
+    ]);
+
+    if (total > 0 && new Set(done.map((row) => row.chapter.number)).size >= total) status = "completed";
+  }
+
+  if (entry.status !== status) await entry.update({ status });
+  return entry;
+};
+
 const DEFAULT_LANGUAGE = "es";
 
 // Codigo de idioma valido ("es", "en", "es-419") o null.
@@ -168,4 +192,4 @@ const findChapter = async (mangaId, number, language, options = {}) => {
   return Manga.Chapter.findOne({ where: { ...where, language: available.includes(DEFAULT_LANGUAGE) ? DEFAULT_LANGUAGE : available[0] }, ...options });
 };
 
-module.exports = { UPDATABLE, DEFAULT_LANGUAGE, languageOf, findChapter, persistPage, sync, refresh, isEarly, open, startOfDay };
+module.exports = { syncList, UPDATABLE, DEFAULT_LANGUAGE, languageOf, findChapter, persistPage, sync, refresh, isEarly, open, startOfDay };

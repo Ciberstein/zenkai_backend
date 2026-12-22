@@ -18,6 +18,9 @@ const config = [
   { categoryId: 3, key: "player_seen_percent", value: "85",              type: "number",  public: true },
   { categoryId: 4, key: "social_comments",     value: "true",            type: "boolean", public: true },
   { categoryId: 4, key: "social_ratings",      value: "true",            type: "boolean", public: true },
+  // Listas de anime y manga: dias sin actividad para pasar de "Viendo/Leyendo" a "En pausa" y de "En pausa" a "Abandonado".
+  { categoryId: 4, key: "list_pause_days",     value: "30",              type: "number",  public: false },
+  { categoryId: 4, key: "list_drop_days",      value: "90",              type: "number",  public: false },
 ];
 
 const languages = [

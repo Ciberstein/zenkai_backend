@@ -286,12 +286,6 @@ const ReadHistory = db.define(
   }
 );
 
-const ReadRating = db.define(
-  "library_manga_ratings",
-  { ...own, score: { type: DataTypes.INTEGER, allowNull: false } },
-  { tableName: "library_manga_ratings", schema: "library", indexes: [{ unique: true, fields: ["profileId", "mangaId"] }] }
-);
-
 const ReadComment = db.define(
   "library_manga_comments",
   {
@@ -303,4 +297,4 @@ const ReadComment = db.define(
   { tableName: "library_manga_comments", schema: "library", indexes: [{ fields: ["profileId"] }, { fields: ["mangaId"] }] }
 );
 
-module.exports = { Watchlist, Favorite, History, Rating, Comment, ReadList, ReadFavorite, ReadHistory, ReadRating, ReadComment };
+module.exports = { Watchlist, Favorite, History, Rating, Comment, ReadList, ReadFavorite, ReadHistory, ReadComment };

@@ -44,12 +44,6 @@ router.delete("/favorites/:malId",
   controllers.manga.unfavorite,
 );
 
-router.post("/ratings/:malId",
-  middlewares.manga.manga,
-  middlewares.manga.score,
-  controllers.manga.rate,
-);
-
 router.post("/comments/:malId",
   middlewares.manga.manga,
   middlewares.manga.comment,

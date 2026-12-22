@@ -5,6 +5,7 @@ const Library = require("../../models/library.models");
 const Profile = require("../../models/profile.models");
 const availability = require("../../services/modules/availability.service");
 const mail = require("../../services/modules/mail.service");
+const lists = require("../../services/modules/lists.service");
 const templates = require("../../utils/mail.templates");
 
 // Titulos que alguien agrego a su lista cuando aun no se podian ver y todavia no se le ha avisado.
@@ -70,4 +71,10 @@ const notify = async () => {
   return { processed: sent, message: `${sent} avisos enviados${failed ? `, ${failed} fallidos (se reintentan)` : ""}` };
 };
 
-module.exports = { notify, pending };
+// Listas de anime y manga: lo que lleva tiempo sin verse ni leerse pasa a "En pausa" y, mas tarde, a "Abandonado".
+const idle = async () => {
+  const { paused, dropped, pauseDays, dropDays } = await lists.idle();
+  return { processed: paused + dropped, message: `${paused} en pausa (>${pauseDays} d), ${dropped} abandonados (>${dropDays} d)` };
+};
+
+module.exports = { notify, pending, idle };
