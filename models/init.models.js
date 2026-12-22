@@ -346,7 +346,7 @@ const init = () => {
   Manga.Page.belongsTo(Manga.Chapter, { foreignKey: 'chapterId', as: 'chapter' });
 
   // Biblioteca de lectura: por perfil (se borra con el), con la cuenta para saber de quien es.
-  for (const model of [Library.ReadList, Library.ReadFavorite, Library.ReadHistory, Library.ReadRating, Library.ReadComment]) {
+  for (const model of [Library.ReadList, Library.ReadFavorite, Library.ReadHistory, Library.ReadComment]) {
     Accounts.Account.hasMany(model, { onDelete: 'CASCADE', foreignKey: 'accountId' });
     model.belongsTo(Accounts.Account, { foreignKey: 'accountId', as: 'account' });
     Profile.Profiles.hasMany(model, { onDelete: 'CASCADE', foreignKey: 'profileId' });

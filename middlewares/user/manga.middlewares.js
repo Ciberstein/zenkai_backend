@@ -43,16 +43,6 @@ exports.status = (req, _, next) => {
   next();
 };
 
-exports.score = (req, _, next) => {
-  const { score } = req.body;
-
-  if (!isInteger(score) || Number(score) < 1 || Number(score) > 10) {
-    return next(new AppError(`Score must be an integer between 1 and 10`, 406));
-  }
-
-  next();
-};
-
 exports.comment = catchAsync(async (req, _, next) => {
   const { body, chapterId } = req.body;
 

@@ -55,17 +55,15 @@ exports.untrack = catchAsync(async (req, res) => {
 exports.state = catchAsync(async (req, res) => {
   const where = { profileId: req.profile.id, mangaId: req.manga.id };
 
-  const [entry, favorite, rating] = await Promise.all([
+  const [entry, favorite] = await Promise.all([
     Library.ReadList.findOne({ where, attributes: ["status"] }),
     Library.ReadFavorite.findOne({ where, attributes: ["id"] }),
-    Library.ReadRating.findOne({ where, attributes: ["score"] }),
   ]);
 
   return res.status(200).send({
     tracked: Boolean(entry),
     status: entry?.status ?? null,
     favorited: Boolean(favorite),
-    score: rating?.score ?? null,
   });
 });
 
@@ -112,19 +110,6 @@ exports.unfavorite = catchAsync(async (req, res) => {
   await Library.ReadFavorite.destroy({ where: { profileId: req.profile.id, mangaId: req.manga.id } });
 
   return res.status(200).send({ message: "Removed from favorites" });
-});
-
-exports.rate = catchAsync(async (req, res) => {
-  const score = Number(req.body.score);
-
-  const [rating] = await Library.ReadRating.findOrCreate({
-    where: { profileId: req.profile.id, mangaId: req.manga.id },
-    defaults: { accountId: req.sessionAccount.id, score },
-  });
-
-  if (rating.score !== score) await rating.update({ score });
-
-  return res.status(200).send(rating);
 });
 
 exports.comment = catchAsync(async (req, res) => {
@@ -219,6 +204,7 @@ exports.progress = catchAsync(async (req, res) => {
   if (req.body.played === true) changes.hiddenFromResume = false;
 
   await entry.update(changes);
+  await service.syncList({ profile: req.profile, manga: req.manga, completed });
 
   return res.status(200).send(entry);
 });

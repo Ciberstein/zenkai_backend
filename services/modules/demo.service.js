@@ -127,7 +127,6 @@ const rebuild = async () => {
       Library.ReadList.destroy({ where, transaction }),
       Library.ReadFavorite.destroy({ where, transaction }),
       Library.ReadHistory.destroy({ where, transaction }),
-      Library.ReadRating.destroy({ where, transaction }),
       Library.ReadComment.destroy({ where, transaction }),
     ]);
 

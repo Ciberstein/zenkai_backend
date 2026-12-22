@@ -85,6 +85,15 @@ const JOBS = [
     ttl: 3600,
   },
   {
+    name: 'library:idle',
+    label: 'Listas inactivas',
+    description: 'Pasa a "En pausa" los animes y manga en "Viendo"/"Leyendo" sin actividad durante el plazo de pausa y a "Abandonado" los que llevan el plazo de abandono sin tocarse (días editables en Ajustes: list_pause_days / list_drop_days).',
+    schedule: 'Todos los días · 06:00 UTC',
+    expression: '0 6 * * *',
+    handler: library.idle,
+    ttl: 600,
+  },
+  {
     name: 'library:notify',
     label: 'Avisos de disponibilidad',
     description: 'Avisa por correo a quien agregó a su lista un título sin episodios cuando ya tiene todos sus episodios disponibles. Solo actúa cuando hay avisos pendientes.',
