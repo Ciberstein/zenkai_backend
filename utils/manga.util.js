@@ -49,6 +49,7 @@ const fromMal = (node) => ({
   })).filter((author) => author.name),
   serialization: (node.serialization ?? []).map(({ node: magazine }) => ({ id: magazine?.id ?? null, name: magazine?.name })).filter((magazine) => magazine.name),
   adult: isAdult(node.nsfw, node.genres),
+  rating: node.nsfw ?? null,
   score: node.mean ?? null,
   rank: node.rank ?? null,
   popularity: node.popularity ?? null,

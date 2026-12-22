@@ -3,6 +3,8 @@ const AppError = require("../../utils/appError");
 const catchAsync = require("../../utils/catchAsync");
 const { isInteger } = require("../../utils/validators");
 const { canViewAdult } = require("../../utils/roles");
+const { mangaAllowed } = require("../../utils/kids.util");
+const mangaService = require("../../services/modules/manga.service");
 
 const STATUSES = ['reading', 'planned', 'completed', 'on_hold', 'dropped'];
 
@@ -22,7 +24,7 @@ exports.manga = catchAsync(async (req, _, next) => {
 
   // Sin el rol (o en un perfil infantil) no se puede agregar, valorar ni comentar el +18.
   // Quitar (DELETE) si se deja, para limpiar lo que ya hubiera en la lista.
-  if (manga.adult && req.method !== 'DELETE' && !canViewAdult(req.sessionAccount)) {
+  if ((manga.adult && !canViewAdult(req.sessionAccount) || !mangaAllowed(manga, req.sessionAccount)) && req.method !== 'DELETE') {
     return next(new AppError(`Manga not found`, 404));
   }
 
@@ -86,7 +88,8 @@ exports.progress = catchAsync(async (req, _, next) => {
     return next(new AppError(`Pages must be a positive integer`, 406));
   }
 
-  const chapter = await Manga.Chapter.findOne({ where: { mangaId: req.manga.id, number: Number(number), visible: true } });
+  // `language` (opcional): el idioma en que se esta leyendo; sin el, el que se abre por defecto.
+  const chapter = await mangaService.findChapter(req.manga.id, Number(number), req.body.language);
 
   if (!chapter) {
     return next(new AppError(`Chapter not found`, 404));

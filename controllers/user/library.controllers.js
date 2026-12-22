@@ -5,11 +5,12 @@ const catchAsync = require("../../utils/catchAsync");
 const { paginate, meta } = require("../../utils/pagination.util");
 
 const { canViewAdult } = require("../../utils/roles");
+const { animeFilter } = require("../../utils/kids.util");
 
 // Lo oculto desde el panel no sale en las listas personales, y el +18 solo con el rol.
 const visibleAnime = (req) => ({
   model: Anime.Anime, as: "anime", attributes: ANIME_ATTRS, required: true,
-  where: { visible: true, ...(canViewAdult(req.sessionAccount) ? {} : { adult: false }) },
+  where: { visible: true, ...(canViewAdult(req.sessionAccount) ? {} : { adult: false }), ...animeFilter(req.sessionAccount) },
 });
 
 const ANIME_ATTRS = ["id", "malId", "slug", "title", "image", "score", "type", "episodesCount", "year"];

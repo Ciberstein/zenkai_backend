@@ -23,6 +23,8 @@ const Manga = db.define(
     serialization: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     // +18 (clasificacion `nsfw` de MAL en negro o genero Hentai/Erotica): se guarda calculado.
     adult: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // Clasificacion `nsfw` de MAL (white, gray, black): un perfil infantil solo ve `white`.
+    rating: { type: DataTypes.STRING(10), allowNull: true },
     score: { type: DataTypes.FLOAT, allowNull: true },
     rank: { type: DataTypes.INTEGER, allowNull: true },
     popularity: { type: DataTypes.INTEGER, allowNull: true },
@@ -73,6 +75,10 @@ const Chapter = db.define(
     mangaId: { type: DataTypes.INTEGER, allowNull: false },
     // Decimal: existen capitulos 10.5 y extras entre medias.
     number: { type: DataTypes.FLOAT, allowNull: false },
+    // Idioma de las paginas (codigo como en las pistas de anime: "es", "en", "es-419"...). El mismo numero puede
+    // existir en varios idiomas; los que ya estaban subidos son en español.
+    language: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "es" },
+    languageLabel: { type: DataTypes.STRING(80), allowNull: true },   // nombre visible del idioma; vacio = el de su codigo
     title: { type: DataTypes.STRING, allowNull: true },
     volume: { type: DataTypes.INTEGER, allowNull: true },
     pageCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
@@ -85,7 +91,7 @@ const Chapter = db.define(
   {
     tableName: "manga_chapters",
     schema: "manga",
-    indexes: [{ unique: true, fields: ["mangaId", "number"] }],
+    indexes: [{ unique: true, fields: ["mangaId", "number", "language"] }],
   }
 );
 

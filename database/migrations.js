@@ -44,6 +44,10 @@ const COLUMNS = [
   { schema: "library", table: "library_favorites", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
   { schema: "library", table: "library_history", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
   { schema: "library", table: "library_ratings", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
+  { schema: "manga", table: "manga_manga", column: "rating", type: "VARCHAR(10)" },
+  // Los capitulos de manga pasan a tener idioma: los existentes son en español.
+  { schema: "manga", table: "manga_chapters", column: "language", type: "VARCHAR(16) NOT NULL DEFAULT 'es'" },
+  { schema: "manga", table: "manga_chapters", column: "languageLabel", type: "VARCHAR(80)" },
   { schema: "library", table: "library_comments", column: "profileId", type: "INTEGER REFERENCES \"profile\".\"profile_profiles\"(\"id\") ON DELETE CASCADE" },
 ];
 
@@ -73,6 +77,7 @@ const ensureColumns = async () => {
   await backfillSessions();
   await markAdult();
   await migrateProfiles();
+  await migrateMangaLanguages();
 
   syslog.ok('MIGRATIONS STATUS', 'READY');
 };
@@ -204,6 +209,18 @@ const migrateProfiles = async () => {
     }
   } catch (err) {
     syslog.fail('Migrations', `profiles migration: ${err.message}`);
+  }
+};
+
+// El unico de un capitulo era (obra, numero); con idiomas pasa a (obra, numero, idioma), que crea `db.sync`
+// desde el modelo. Idempotente: si ya no existe el antiguo no hace nada.
+const migrateMangaLanguages = async () => {
+  try {
+    if (!(await exists("manga", "manga_chapters"))) return;
+
+    await dropUnique("manga", "manga_chapters", ["mangaId", "number"]);
+  } catch (err) {
+    syslog.fail('Migrations', `manga languages: ${err.message}`);
   }
 };
 

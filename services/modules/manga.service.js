@@ -11,7 +11,7 @@ const { fromMal, genresFromMal } = require("../../utils/manga.util");
 // sentido de lectura, que se puede corregir a mano.
 const UPDATABLE = [
   "title", "titleEnglish", "titleJapanese", "slug", "synopsis", "type", "status", "volumes",
-  "chaptersCount", "authors", "serialization", "adult", "score", "rank", "popularity", "members",
+  "chaptersCount", "authors", "serialization", "adult", "rating", "score", "rank", "popularity", "members",
   "scoredBy", "year", "publishedFrom", "publishedTo", "image", "titles", "syncedAt",
 ];
 
@@ -146,4 +146,26 @@ const open = async ({ account, profile, manga, chapter }) => {
   return entry;
 };
 
-module.exports = { UPDATABLE, persistPage, sync, refresh, isEarly, open, startOfDay };
+const DEFAULT_LANGUAGE = "es";
+
+// Codigo de idioma valido ("es", "en", "es-419") o null.
+const languageOf = (value) => {
+  const code = String(value ?? "").trim().toLowerCase();
+  return /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(code) ? code : null;
+};
+
+// Capitulo publicado por numero e idioma. Sin idioma: el español si existe y si no el primero que haya.
+// `options` admite `include` y `order` de Sequelize.
+const findChapter = async (mangaId, number, language, options = {}) => {
+  const where = { mangaId, number, visible: true };
+  const wanted = languageOf(language);
+
+  if (wanted) return Manga.Chapter.findOne({ where: { ...where, language: wanted }, ...options });
+
+  const available = (await Manga.Chapter.findAll({ where, attributes: ["language"], order: [["language", "ASC"]] })).map((row) => row.language);
+  if (!available.length) return null;
+
+  return Manga.Chapter.findOne({ where: { ...where, language: available.includes(DEFAULT_LANGUAGE) ? DEFAULT_LANGUAGE : available[0] }, ...options });
+};
+
+module.exports = { UPDATABLE, DEFAULT_LANGUAGE, languageOf, findChapter, persistPage, sync, refresh, isEarly, open, startOfDay };
