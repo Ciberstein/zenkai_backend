@@ -170,7 +170,7 @@ const entry = (node) => ({
 const resolve = async (entries, account) => {
   const local = await Manga.Manga.findAll({
     where: { malId: entries.map((item) => item.id), visible: true },
-    attributes: [...cards(), "rating"],
+    attributes: [...cards(), "rating", "defaultLanguage"],
   });
 
   const byMal = new Map(local.map((row) => [row.malId, row]));
