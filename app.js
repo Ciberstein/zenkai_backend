@@ -47,6 +47,9 @@ app.use(cookieParser());
 // parsear y tiene que registrarse antes de express.json(). Sin limitador: lo llama Stripe.
 app.post("/api/v1/webhooks/stripe", express.raw({ type: "application/json" }), require("./controllers/webhooks/stripe.controllers").receive);
 
+// Las operaciones del uploader pueden traer listas largas (los episodios de un anime de mil capitulos, las
+// paginas de un capitulo): limite propio. Se registra antes que el general, que ya no vuelve a leer el cuerpo.
+app.use("/api/v1/admin/uploader/ops", express.json({ limit: "2mb" }));
 app.use(express.json());
 
 // Global rate limit for API traffic. The catalog endpoints proxy Jikan and
