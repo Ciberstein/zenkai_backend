@@ -7,7 +7,8 @@ const parseDatabaseUrl = require("../../utils/databaseUrl");
 // Credenciales que usa la aplicacion de escritorio (zenkai_uploader) para publicar: la conexion a la base y un
 // token de R2 limitado al bucket. Salen de variables de entorno propias (UPLOADER_*), distintas de las que usa el
 // backend, para que el uploader trabaje con permisos acotados: un usuario de Postgres solo con los esquemas del
-// catalogo y un token de R2 con "Object Read & Write" solo sobre el bucket. El uploader las guarda en memoria.
+// catalogo. R2 usa por defecto el mismo token del backend (R2_*); con UPLOADER_R2_* se le da uno propio (por
+// ejemplo, "Object Read & Write" solo sobre el bucket). El uploader las guarda en memoria.
 
 const read = () => {
   const env = process.env;
@@ -15,8 +16,8 @@ const read = () => {
 
   const r2 = {
     account: env.UPLOADER_R2_ACCOUNT_ID || env.R2_ACCOUNT_ID || "",
-    key: env.UPLOADER_R2_ACCESS_KEY_ID || "",
-    secret: env.UPLOADER_R2_SECRET_ACCESS_KEY || "",
+    key: env.UPLOADER_R2_ACCESS_KEY_ID || env.R2_ACCESS_KEY_ID || "",
+    secret: env.UPLOADER_R2_SECRET_ACCESS_KEY || env.R2_SECRET_ACCESS_KEY || "",
     bucket: env.UPLOADER_R2_BUCKET || env.R2_BUCKET || "",
     publicUrl: env.UPLOADER_R2_PUBLIC_URL || env.R2_PUBLIC_URL || "",
     endpoint: env.UPLOADER_R2_ENDPOINT || env.R2_ENDPOINT || "",
@@ -24,10 +25,10 @@ const read = () => {
 
   const missing = [
     !db && "UPLOADER_DATABASE_URL",
-    !r2.key && "UPLOADER_R2_ACCESS_KEY_ID",
-    !r2.secret && "UPLOADER_R2_SECRET_ACCESS_KEY",
-    !r2.bucket && "UPLOADER_R2_BUCKET",
-    !r2.account && !r2.endpoint && "UPLOADER_R2_ACCOUNT_ID",
+    !r2.key && "R2_ACCESS_KEY_ID",
+    !r2.secret && "R2_SECRET_ACCESS_KEY",
+    !r2.bucket && "R2_BUCKET",
+    !r2.account && !r2.endpoint && "R2_ACCOUNT_ID",
   ].filter(Boolean);
 
   return { db, r2, missing };
