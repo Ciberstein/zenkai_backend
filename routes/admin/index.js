@@ -12,6 +12,7 @@ const routes = {
   comments: require("./comments.routes"),
   plans: require("./plans.routes"),
   billing: require("./billing.routes"),
+  uploader: require("./uploader.routes"),
 };
 
 // MIDDLEWARES
@@ -30,6 +31,8 @@ router.use("/anime", routes.anime);
 router.use("/manga", routes.manga);
 router.use("/comments", routes.comments);
 router.use("/stats", routes.stats);
+// Credenciales de la aplicacion de escritorio para publicar (moderador o superior).
+router.use("/uploader", routes.uploader);
 router.use("/app", restrictTo(ROLES.ADMIN), routes.app);
 router.use("/accounts", restrictTo(ROLES.ADMIN), routes.accounts);
 router.use("/jobs", restrictTo(ROLES.ADMIN), routes.jobs);

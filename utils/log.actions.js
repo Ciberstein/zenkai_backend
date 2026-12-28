@@ -3,6 +3,7 @@
 const LOG_ACTIONS = {
   ACCOUNT_REGISTER: "account:register",
   ACCOUNT_LOGIN: "account:login",
+  UPLOADER_CREDENTIALS: "uploader:credentials",
   ACCOUNT_LOGOUT: "account:logout",
   ACCOUNT_UPDATE: "account:update",
   ACCOUNT_PASSWORD: "account:password",
